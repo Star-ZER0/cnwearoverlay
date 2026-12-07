@@ -1,0 +1,83 @@
+# 项目架构
+
+[返回文档索引](README.md)
+
+CN Wear Overlay 有两套交付形态，共享 `runtime/` 源码。Gradle 插件在构建期改写应用及依赖字节码；Xposed 模块在目标应用进程安装 Hook，并在缺少 Google Wear SDK 时补充 DEX。两端的平台判断、触觉常量、输入语义及动态配色回退边界必须一致。
+
+## 仓库结构
+
+根构建仅包含 `:plugin`，`xposed/` 为独立 Android 构建。两者共同读取根目录的 [version.properties](../version.properties)。
+
+| 路径 | 职责 |
+| --- | --- |
+| [settings.gradle.kts](../settings.gradle.kts) | 主构建入口，仅包含 `:plugin` |
+| [plugin/build.gradle.kts](../plugin/build.gradle.kts) | 插件构建、内嵌 runtime / stub JAR 与 Maven Central 发布 |
+| [CnWearOverlayPlugin.java](../plugin/src/main/java/cc/star0/wear/lib/cnwearoverlay/gradle/CnWearOverlayPlugin.java) | 扩展默认值、应用模块注册、JAR 解压与依赖注入 |
+| [CnWearOverlayExtension.java](../plugin/src/main/java/cc/star0/wear/lib/cnwearoverlay/gradle/CnWearOverlayExtension.java) | `cnWearOverlay` 的五个配置开关 |
+| [CnWearInstrumentationParams.java](../plugin/src/main/java/cc/star0/wear/lib/cnwearoverlay/gradle/asm/CnWearInstrumentationParams.java) | 带 `@Input` 的 AGP worker 参数，`injectHasWearSdk` 绑定 `patchHapticsKt && generateStub` |
+| [CnWearOverlayClassVisitorFactory.java](../plugin/src/main/java/cc/star0/wear/lib/cnwearoverlay/gradle/asm/CnWearOverlayClassVisitorFactory.java) | 插桩过滤与 `View` 子类判定 |
+| [CnWearOverlayClassVisitor.java](../plugin/src/main/java/cc/star0/wear/lib/cnwearoverlay/gradle/asm/CnWearOverlayClassVisitor.java) | Compose 方法包装、输入包装、触觉与 Settings 调用点改写 |
+| [runtime 源码](../runtime/src/main/java/cc/star0/wear/lib/cnwearoverlay/runtime/) | `CnWearOverlay` 稳定入口、`BaseOverlay` 及各平台组件、日志与动态配色代理 |
+| [WearHapticFeedbackConstants.java](../runtime/src/main/java/com/google/wear/input/WearHapticFeedbackConstants.java) | 缺失的 Google Wear 常量桩类，方法委托给 `CnWearOverlay` |
+| [Android 编译桩](../runtime/src/stubs/android/) | 仅用于插件编译内嵌 runtime，不随产物分发 |
+| [consumer R8 规则](../runtime/src/main/resources/META-INF/proguard/cnwearoverlay-runtime.pro) | 保护 Compose 反射契约 |
+| [Xposed 构建脚本](../xposed/app/build.gradle.kts) | 以 Android `bootClasspath` 编译 runtime，并通过 D8 生成 bridge |
+| [Xposed 源码](../xposed/app/src/main/java/cc/star0/wear/xposed/cnwearoverlay/) | 模块入口、`Platform`、`Hooks`、动态配色与输入 Hook、`WearSdkBridge` |
+| [Xposed 元数据](../xposed/app/src/main/resources/META-INF/xposed/) | `java_init.list`、`module.prop`，声明 `minApiVersion=101` / `targetApiVersion=102` |
+| [Xposed R8 规则](../xposed/app/proguard-rules.pro) | 保留模块入口及公开无参构造 |
+| [CI 工作流](../.github/workflows/) | 自动构建、签名发版与 Maven Central 发布 |
+
+`CnWearOverlay` 缓存当前平台组件；`BaseOverlay` 提供原样透传、boot classloader 探测、Compose 常量构造、直连马达开关检查和 OPPO 输入转换。各平台组件及具体行为见 [平台兼容](compatibility.md)。`OverlayLog` 的使用见 [日志与排查](debugging.md)。
+
+## Gradle 插件与打包
+
+插件仅注册在 `com.android.application`，应用在 library 模块时为 no-op 并输出 warn。五个开关默认均为 `true`：
+
+| 开关 | 行为 |
+| --- | --- |
+| `enabled` | 总开关；`false` 时不添加 JAR 依赖、不注册插桩 |
+| `patchHapticsKt` | 包装 `HapticsKt.getCustomRotaryConstants` 与 `AndroidComposeView.dispatchGenericMotionEvent`；即使关闭小米重映射，仍将 rotary 包的触觉调用代理到 `CnWearOverlay.performRotaryHapticFeedback`，保留旧 OPPO / 华为路径 |
+| `remapXiaomiConstants` | 在 `InstrumentationScope.ALL` 中将 `View` 及其子类的触觉虚调用改为运行时代理；仅小米 OS3 执行 `4/27 -> 26`，OS4 原样透传，同时包含旧 OPPO / 华为直连逻辑 |
+| `generateStub` | 注入 `cnwearoverlay-stub.jar`；仅与 `patchHapticsKt` 同时开启时才包装 `hasWearSDK(Context)`，执行 `forceWearSdk() \| orig(context)` |
+| `patchDynamicColor` | 独立代理 Settings 三参数读取，处理范围见 [动态配色](dynamic-color.md) |
+
+`ExtractRuntimeJars` 通过 `TaskProvider` 在构建期解压插件资源 `/cnwearoverlay-runtime.jar` 及按需使用的 `/cnwearoverlay-stub.jar`，输出到使用方的 `build/cnwearoverlay/`。产物以 `builtBy` 关联到 `implementation`，确保 `:app:clean` 和配置缓存下的依赖顺序正确；不得改为配置期解压。
+
+插件使用空 classpath 与 `runtime/src/stubs/` 编译 runtime。helper JAR 包含 `cc/**` 及 consumer R8 规则，Google 桩 JAR 包含 `com/**`。编译桩不得进入运行时 JAR 或 `sourcesJar`。
+
+## ASM 改写约束
+
+- **防止自我递归**：`isInstrumentable` 必须排除 `cc.star0.wear.lib.cnwearoverlay.runtime.*` 和 `com.google.wear.input.WearHapticFeedbackConstants`，避免内部的 View / Settings 透传被再次代理。
+- **保留 `super` 调用**：`PerformHapticFeedbackRewriter` 仅匹配 `Opcodes.INVOKEVIRTUAL`，绝不能改写 `Opcodes.INVOKESPECIAL`；否则静态代理重新虚分派可能重入子类。
+- **保持包装契约**：原方法重命名为 `<name>$cnwear$orig`；新包装方法必须保持参数栈形状、`StackMapTable`（`F_NEW`）及 `visitMaxs`。`getCustomRotaryConstants` 通过 `LDC HapticConstants` 传入 `Class<?>`，确保 R8 改名后引用仍有效。
+- **核实 Compose 字节码**：当前 `HapticsKt`、`HapticConstants$Wear4RotaryHapticConstants`、字段 `scrollFocus` / `scrollTick` / `scrollLimit`、无参构造与 `AndroidComposeView.dispatchGenericMotionEvent` 签名按 Wear Compose **1.6.2** 核实。升级前必须检查实际字节码和类层次，不得盲目放宽匹配。
+- **保持 worker 输入完整**：新增插桩配置时同步扩展、默认值、参数映射与 `@Input`，并核对独立开关及组合行为。
+
+## Xposed Hook 与 bridge
+
+模块基于 `libxposed` API **102**，不 Hook `system_server` 或系统框架进程。`CnWearOverlayModule` 通过 `META-INF/xposed/java_init.list` 加载，必须保留公开无参构造；仅在 `onPackageReady` 且 `param.isFirstPackage()` 为真时调用 `Hooks.install`。
+
+安装顺序如下：
+
+1. 独立安装 `DynamicColorHook`。
+2. 探测平台；非激活平台到此退出表冠适配。
+3. 仅 `XIAOMI_OS3` / `OPPO_LEGACY` / `HUAWEI` Hook `View.performHapticFeedback(int)` 与 `(int, int)`，并 `deoptimize`；小米 OS4 不安装这项 View Hook。
+4. OPPO 安装 `CrownMouseHook`。
+5. 安装 `WearSdkBridge`。
+6. 按名查找并 Hook `HapticsKt.getCustomRotaryConstants`。
+
+动态配色、输入、bridge 与 Compose Hook 分别捕获安装异常。动态配色不依赖平台识别或 Compose 类名；按名称查找的 Compose Hook 遇到目标类被混淆时可能跳过，View Hook 与 bridge 仍分别尝试安装。
+
+`Hooks.hookViewPerformHapticFeedback` 在旧 OPPO 常量 `12` 命中时调用模块主 DEX 的 `CnWearOverlay.performOppoLegacyScrollFeedback`，在华为常量 `19/18/20` 命中时调用 `CnWearOverlay.performHuaweiRotaryFeedback`。无论结果为 `true` 或 `false` 均不再调用 `chain.proceed`，避免重入重载或回退到系统震动。
+
+`CrownMouseHook` 使用 `ExceptionMode.PASSTHROUGH` 保留原始异常；安装前探测 `dispatchGenericMotionEvent$cnwear$orig`。应用已被 Gradle 插件包装时跳过输入 Hook，避免双重转换。
+
+bridge 由 `compileWearSdkBridge` → `wearSdkBridgeJar` → `dexWearSdkBridge` 生成，使用 Android boot classpath 和 D8 `--min-api 29`，不经过主 APK 的 R8。完整 runtime 与 Google 常量桩打入 `assets/cnwearoverlay/classes.dex`。模块主 DEX 的辅助类来自同次编译的 `moduleRuntimeJar`，不包含 Google 桩。
+
+`WearSdkBridge` 仅在目标 `BaseDexClassLoader` 缺少 Google 常量类时，将兼容 DEX 追加至 `pathList.dexElements` 末尾，保留应用或系统已有类优先；校验失败必须原子回滚。
+
+## Android 桩与 R8
+
+在 runtime 使用新的 `android.*` 类或方法时，必须同步在 `runtime/src/stubs/android/` 补齐精确签名。插件用编译桩、Xposed 用真实 Android SDK 编译同份源码，两种环境均需核对。
+
+consumer 规则使用 `-keep,allowshrinking,allowoptimization` 保留 `HapticConstants` 类名，以支持 `cls.getName() + "$Wear4RotaryHapticConstants"`；用 `-keepclassmembers` 保护三个反射字段，防止常量传播；以 `-if` 条件保留具体子类及无参构造。修改反射字段或类名拼接逻辑时同步更新规则，并在实际使用方的 Release R8 构建中验证。
