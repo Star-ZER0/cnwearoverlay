@@ -69,6 +69,7 @@ public final class CnWearOverlayPlugin implements Plugin<Project> {
         ext.getPatchHapticsKt().convention(Boolean.TRUE);
         ext.getRemapXiaomiConstants().convention(Boolean.TRUE);
         ext.getGenerateStub().convention(Boolean.TRUE);
+        ext.getPatchDynamicColor().convention(Boolean.TRUE);
 
         project.getPluginManager().withPlugin(
                 "com.android.application", plugin -> register(project, ext));
@@ -122,6 +123,7 @@ public final class CnWearOverlayPlugin implements Plugin<Project> {
                                                                         (a, b) -> a && b));
                                         params.getRemapXiaomiConstants()
                                                 .set(ext.getRemapXiaomiConstants());
+                                        params.getPatchDynamicColor().set(ext.getPatchDynamicColor());
                                         return Unit.INSTANCE;
                                     });
                 });

@@ -9,6 +9,7 @@
 - 为小米 / OPPO / 华为手表补充 Wear Compose 表冠触觉震动
 - 修复小米 / OPPO / 华为手表因缺少 `com.google.wear.input.WearHapticFeedbackConstants` 导致的 `ClassNotFoundException` 闪退崩溃
 - 修复小米手表部分触觉反馈常量 `CLOCK_TICK` / `SEGMENT_FREQUENT_TICK` 魔改导致的震感异常
+- 缓解读取 `dynamic_color_theme_enabled` 被系统拒绝时的 `SecurityException` 闪退，回退到应用默认配色
 
 > [!NOTE]
 > 本项目仍处于较早期阶段，暂时仅支持 Xiaomi Watch 5 系列、OPPO Watch 全智能系列及部分基于安卓的 HUAWEI WATCH 设备（ WATCH 3 / WATCH 4 系列）。其他设备尚待适配，兼容性未经验证。
@@ -19,7 +20,15 @@
 - [ ] 缓解在没有 Google 私有库的设备上使用时调用私有类导致的 `ClassNotFoundException`, `NoClassDefFoundError` 闪退崩溃
 - [ ] 创建表冠速率归一因数，尽可能统一不同设备之间的表冠的滚动速度
 
-项目提供两种接入方式：可修改应用源码时使用 **Gradle 插件**；需要在应用进程内安装 Hook 时使用 **Xposed 模块**。运行时根据系统类识别设备，检测到系统自带 Google Wear 触觉 SDK 时不介入。
+项目提供两种接入方式：可修改应用源码时使用 **Gradle 插件**；需要在应用进程内安装 Hook 时使用 **Xposed 模块**。表冠适配在运行时根据系统类识别设备，检测到系统自带 Google Wear 触觉 SDK 时不介入。动态配色读取兼容独立生效。
+
+## 动态配色读取异常回退
+
+部分系统限制 `dynamic_color_theme_enabled` 仅能由 `targetSdkVersion <= 34` 的应用读取。Wear Compose Material3 调用 `Settings.Global.getInt(ContentResolver, String, int)` 检查动态配色开关时，高 targetSdk 的应用可能抛出 `SecurityException: Settings key: <dynamic_color_theme_enabled> is only readable to apps with targetSdkVersion lower than or equal to: 34`。
+
+两种接入方式均会先执行原始读取，仅在这个键抛出 `SecurityException` 时返回 `0`（动态配色关闭），使 `dynamicColorScheme(context)` 返回 `null`，由应用使用自身的默认配色。正常读取结果、缺失设置时的原始默认值、其他设置键及其他异常保持原逻辑，无需降低应用的 targetSdk。
+
+Gradle 插件默认启用 `patchDynamicColor`，可单独关闭；Xposed 模块在所选应用进程内安装对应 Hook。该兼容不依赖表冠平台识别，也不依赖 Wear Compose 类名。目前覆盖上述 `Settings.Global.getInt` 三参数重载；通过其他重载或直接使用 `ContentResolver` 读取的路径尚未适配，Gradle 插桩也不覆盖反射调用。
 
 ## Gradle 插件使用说明
 
@@ -88,6 +97,7 @@ cnWearOverlay {
     patchHapticsKt.set(true)
     remapXiaomiConstants.set(true)
     generateStub.set(true)
+    patchDynamicColor.set(true)
 }
 ```
 
@@ -97,6 +107,7 @@ cnWearOverlay {
 | `patchHapticsKt` | 适配 Wear Compose 的表冠常量、输入（OPPO）和旧版 OPPO / 华为触觉调用；不依赖小米重映射开关 |
 | `remapXiaomiConstants` | 将应用及依赖的 `View.performHapticFeedback` 调用接入运行时代理，重映射小米常量，并支持旧版 OPPO 的 `12` → `302` 与华为的 `19/18/20` → `VibratorEx` 路径 |
 | `generateStub` | 注入缺失的 `com.google.wear.input.WearHapticFeedbackConstants` 桩类；与 `patchHapticsKt` 同时开启时才包装 `hasWearSDK` |
+| `patchDynamicColor` | 代理 `Settings.Global.getInt(ContentResolver, String, int)`；仅在 `dynamic_color_theme_enabled` 读取抛出 `SecurityException` 时返回 `0`，独立于触觉与桩类开关 |
 
 插件应用于 `com.android.application` 模块；应用于 Android library 模块时仅提示，不执行修改。运行时 JAR 和所需 R8 规则会自动注入，无需手动复制。
 
@@ -166,7 +177,7 @@ Xposed 工程使用 Gradle **9.7.1**、AGP **9.3.3**、Android SDK **37**，Java
 | 目录 | 内容 |
 | --- | --- |
 | `plugin/` | Gradle 插件、ASM 字节码改写与运行时打包 |
-| `runtime/` | 设备识别、触觉常量、Google Wear 桩类和 consumer R8 规则 |
+| `runtime/` | 设备识别、触觉常量、动态配色设置回退、Google Wear 桩类和 consumer R8 规则 |
 | `xposed/` | 独立的 libxposed 模块工程 |
 
 开发与维护说明见 [AGENTS.md](AGENTS.md)。

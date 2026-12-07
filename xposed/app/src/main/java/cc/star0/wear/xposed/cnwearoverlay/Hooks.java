@@ -19,6 +19,7 @@ import java.lang.reflect.Method;
  *       （原逻辑在小米 API35 上会 NoClassDefFoundError，在 OPPO API30 上恒落禁用分支）。
  *   - 目标 3：仅 OPPO，将 Compose 收到的单指鼠标滚轮转换为 rotary 输入；
  *     MODERN 仅接受 oplus_crown，LEGACY 不限制设备名。
+ *   - 目标 4：Settings.Global.getInt 的动态配色键被拒绝时返回 0，独立于表冠适配。
  */
 final class Hooks {
 
@@ -30,6 +31,11 @@ final class Hooks {
     private Hooks() {}
 
     static void install(XposedInterface xp, ClassLoader appClassLoader) {
+        try {
+            DynamicColorHook.install(xp);
+        } catch (Throwable t) {
+            xp.log(Log.WARN, TAG, "dynamic color settings hook failed", t);
+        }
         Platform platform = Platform.detect();
         if (!platform.isActive()) {
             return;

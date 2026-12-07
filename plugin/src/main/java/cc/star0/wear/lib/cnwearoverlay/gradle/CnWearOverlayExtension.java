@@ -9,6 +9,7 @@ import org.gradle.api.provider.Property;
  *     patchHapticsKt = true             // 字节码补丁：HapticsKt.getCustomRotaryConstants / hasWearSDK
  *     remapXiaomiConstants = true         // 调用点重写：View.performHapticFeedback(CLOCK_TICK/SEGMENT_FREQUENT_TICK) -> SEGMENT_TICK（仅小米生效）
  *     generateStub = true               // 生成 com.google.wear.input.WearHapticFeedbackConstants 桩类
+ *     patchDynamicColor = true          // 动态配色设置读取被拒绝时回退到默认主题
  * }
  */
 public interface CnWearOverlayExtension {
@@ -37,5 +38,8 @@ public interface CnWearOverlayExtension {
 
     /** 是否向 app 注入 com.google.wear.input.WearHapticFeedbackConstants 桩类。 */
     Property<Boolean> getGenerateStub();
+
+    /** 独立代理 Settings.Global.getInt(ContentResolver, String, int)，仅回退动态配色键的读取拒绝。 */
+    Property<Boolean> getPatchDynamicColor();
 
 }

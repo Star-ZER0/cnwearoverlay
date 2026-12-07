@@ -23,4 +23,7 @@ public interface CnWearInstrumentationParams extends InstrumentationParameters {
 
     @Input
     Property<Boolean> getRemapXiaomiConstants();
+
+    @Input
+    Property<Boolean> getPatchDynamicColor();
 }

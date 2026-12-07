@@ -8,7 +8,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /**
- * 核心字节码访问器，对每个被 instrument 的类做三类改写：
+ * 核心字节码访问器，对每个被 instrument 的类做四类改写：
  *
  * A. HapticsKt 补丁（仅当类为 androidx.wear.compose.foundation.rotary.HapticsKt）：
  * 采用「重命名原方法 + 新增同名包装方法」的方式，避免对原方法做帧表手术：
@@ -36,6 +36,9 @@ import org.objectweb.asm.Type;
  *
  * C. 包装 AndroidComposeView.dispatchGenericMotionEvent：把 OPPO 的单指
  * SOURCE_MOUSE 滚动副本转为标准 rotary 输入；未消费则重试原输入，finally 回收副本。
+ *
+ * D. Settings.Global.getInt(ContentResolver, String, int) 静态调用代理至 DynamicColorSettings，
+ * 仅在动态配色键读取被拒绝时返回 0；参数、返回值与栈形状均不变。
  */
 final class CnWearOverlayClassVisitor extends ClassVisitor {
 
@@ -56,6 +59,7 @@ final class CnWearOverlayClassVisitor extends ClassVisitor {
     private final boolean patchHaptics;
     private final boolean patchHasWearSdk;
     private final boolean remap;
+    private final boolean patchDynamicColor;
     private final Predicate<String> isViewSubclass;
 
     private boolean isHapticsKt = false;
@@ -74,11 +78,13 @@ final class CnWearOverlayClassVisitor extends ClassVisitor {
 
     CnWearOverlayClassVisitor(
             ClassVisitor next, boolean patchHaptics, boolean patchHasWearSdk, boolean remap,
+            boolean patchDynamicColor,
             Predicate<String> isViewSubclass) {
         super(Opcodes.ASM9, next);
         this.patchHaptics = patchHaptics;
         this.patchHasWearSdk = patchHasWearSdk;
         this.remap = remap;
+        this.patchDynamicColor = patchDynamicColor;
         this.isViewSubclass = isViewSubclass;
     }
 
@@ -205,8 +211,11 @@ final class CnWearOverlayClassVisitor extends ClassVisitor {
                 "(Landroid/view/MotionEvent;Landroid/view/MotionEvent;)V", false);
     }
 
-    /** Compose 的旧 OPPO 触觉代理不依赖小米重映射开关。 */
+    /** 设置读取代理独立启用；Compose 的旧 OPPO / 华为触觉代理不依赖小米重映射开关。 */
     private MethodVisitor wrap(MethodVisitor mv) {
+        if (patchDynamicColor) {
+            mv = new DynamicColorSettingsRewriter(api, mv);
+        }
         if (remap) {
             return new PerformHapticFeedbackRewriter(api, mv, isViewSubclass, "performHapticFeedback");
         }
@@ -268,6 +277,32 @@ final class CnWearOverlayClassVisitor extends ClassVisitor {
         mv.visitInsn(Opcodes.IRETURN);
         mv.visitMaxs(2, 1);
         mv.visitEnd();
+    }
+
+    /** 精确匹配已核实的 Settings 读取签名；不依赖 Wear Compose 类名或方法名。 */
+    private static final class DynamicColorSettingsRewriter extends MethodVisitor {
+        private static final String GLOBAL_GET_INT =
+                "(Landroid/content/ContentResolver;Ljava/lang/String;I)I";
+
+        DynamicColorSettingsRewriter(int api, MethodVisitor mv) {
+            super(api, mv);
+        }
+
+        @Override
+        public void visitMethodInsn(
+                int opcode, String owner, String name, String descriptor, boolean isInterface) {
+            if (opcode == Opcodes.INVOKESTATIC
+                    && !isInterface
+                    && "android/provider/Settings$Global".equals(owner)
+                    && "getInt".equals(name)
+                    && GLOBAL_GET_INT.equals(descriptor)) {
+                super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                        "cc/star0/wear/lib/cnwearoverlay/runtime/DynamicColorSettings",
+                        "getGlobalInt", descriptor, false);
+                return;
+            }
+            super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+        }
     }
 
     /** 把 View 及其子类的虚调用替换为运行时代理（栈形状不变）。 */
