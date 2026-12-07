@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本文面向在本仓库工作的开发与协作代理。详细说明已按主题整理到 [docs/](docs/README.md)；所有内容以当前源码与构建脚本为准。
+本文面向在本仓库工作的开发与协作代理。详细说明已按主题整理到 [docs/](docs/)；所有内容以当前源码与构建脚本为准。
 
 ## 项目与文档入口
 
@@ -12,9 +12,9 @@ CN Wear Overlay 为国产安卓手表补充 Wear Compose 表冠触觉、输入�
 | --- | --- |
 | 插件、ASM、runtime 打包、Xposed Hook 或 bridge | [项目架构](docs/architecture.md) |
 | 平台识别、常量、马达路径或输入事件 | [平台兼容](docs/compatibility.md)及[项目架构](docs/architecture.md) |
-| 动态配色兼容 | [动态配色](docs/dynamic-color.md)及[项目架构](docs/architecture.md) |
-| 工具链、构建、版本、签名、CI 或发布 | [构建与发布](docs/development.md) |
-| 诊断或真机验证 | [日志与排查](docs/debugging.md)及[验证建议](docs/development.md#按修改范围验证) |
+| 动态配色兼容 | [动态配色读取回退](docs/compatibility.md#动态配色读取异常回退)及[项目架构](docs/architecture.md) |
+| 工具链、构建、版本、签名、CI 或发布 | [插件构建脚本](plugin/build.gradle.kts)、[Xposed 构建脚本](xposed/app/build.gradle.kts)及[工作流](.github/workflows/) |
+| 诊断或真机验证 | [平台兼容](docs/compatibility.md)及[运行时日志实现](runtime/src/main/java/cc/star0/wear/lib/cnwearoverlay/runtime/OverlayLog.java) |
 
 ## 必须保持的边界
 
@@ -31,6 +31,6 @@ CN Wear Overlay 为国产安卓手表补充 Wear Compose 表冠触觉、输入�
 
 - 遵循 Java **17**、**4 空格缩进**、**UTF-8** 与 Gradle Kotlin DSL 风格。注释重点说明固件差异、反射契约、栈及递归边界，保留无关现有文档注释。
 - `version.properties` 是插件与 APK 版本的唯一数据源；不要提交本机 SDK 绝对路径或编译桩产物。
-- 按 [修改范围选择检查](docs/development.md#按修改范围验证)。用户限制下载或编译时遵循其要求，明确记录未执行的验证；构建成功不能代替真机验证。
-- 面向使用方的接入说明放在 [README.md](README.md)，详细实现、兼容、构建和排查流程维护在 `docs/` 对应主题；新增或迁移页面时更新文档索引及相对链接。
+- 按修改范围选择检查。用户限制下载或编译时遵循其要求，明确记录未执行的验证；构建成功不能代替真机验证。
+- 面向使用方的接入说明放在 [README.md](README.md)，详细实现与兼容说明维护在 `docs/` 对应主题；新增或迁移页面时更新 README 的文档导航及相对链接。
 - 交付时简明列出修改内容、实际执行的构建 / 检查命令与结果，以及尚未在真机覆盖的设备和场景。

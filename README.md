@@ -21,7 +21,7 @@
 - [ ] 缓解在没有 Google 私有库的设备上使用时调用私有类导致的 `ClassNotFoundException`, `NoClassDefFoundError` 闪退崩溃
 - [ ] 创建表冠速率归一因数，尽可能统一不同设备之间的表冠的滚动速度
 
-项目提供两种接入方式：可修改应用源码时使用 **Gradle 插件**；需要在应用进程内安装 Hook 时使用 **Xposed 模块**。表冠适配在运行时根据系统类识别设备，检测到系统自带 Google Wear 触觉 SDK 时不介入。详细说明见 [项目文档](docs/README.md)。
+项目提供两种接入方式：可修改应用源码时使用 **Gradle 插件**；需要在应用进程内安装 Hook 时使用 **Xposed 模块**。表冠适配在运行时根据系统类识别设备，检测到系统自带 Google Wear 触觉 SDK 时不介入。详细说明见 [项目文档](#项目文档)。
 
 ## Gradle 插件使用说明
 
@@ -100,7 +100,7 @@ cnWearOverlay {
 | `patchHapticsKt` | 适配 Wear Compose 的表冠常量、输入（OPPO）和旧版 OPPO / 华为触觉调用；不依赖小米重映射开关 |
 | `remapXiaomiConstants` | 将应用及依赖的 `View.performHapticFeedback` 调用接入运行时代理，仅在小米 OS3 重映射 `4/27 → 26`，并支持旧版 OPPO 的 `12` → `302` 与华为的 `19/18/20` → `VibratorEx` 路径；小米 OS4 原样透传 |
 | `generateStub` | 注入缺失的 `com.google.wear.input.WearHapticFeedbackConstants` 桩类；与 `patchHapticsKt` 同时开启时才包装 `hasWearSDK` |
-| `patchDynamicColor` | 独立控制动态配色读取兼容，处理边界见 [动态配色文档](docs/dynamic-color.md) |
+| `patchDynamicColor` | 独立控制动态配色读取兼容，处理边界见 [动态配色兼容](docs/compatibility.md#动态配色读取异常回退) |
 
 插件应用于 `com.android.application` 模块；应用于 Android library 模块时仅提示，不执行修改。运行时 JAR 和所需 R8 规则会自动注入，无需手动复制。
 
@@ -110,19 +110,12 @@ cnWearOverlay {
 
 下载并安装模块 APK 后，在支持对应现代 libxposed API 的框架（如 LSPosed）中启用模块并选择目标应用作用域，然后重新启动目标应用。模块没有独立配置界面；当前只处理应用进程。LSPatch 等内嵌框架场景需确认所用版本支持对应 API，并在目标设备验证。
 
-自行构建、签名和自动发布的说明见 [构建与发布](docs/development.md)；抓取诊断日志见 [日志与排查](docs/debugging.md)。
-
 ## 项目文档
-
-分类入口见 [docs/README.md](docs/README.md)。
 
 | 文档 | 内容 |
 | --- | --- |
 | [项目架构](docs/architecture.md) | 仓库结构、Gradle 插桩、runtime、Xposed Hook 与 DEX bridge |
-| [平台兼容](docs/compatibility.md) | 系统类探测、平台常量、输入转换和兼容边界 |
-| [动态配色](docs/dynamic-color.md) | 设置读取异常回退、独立开关和处理范围 |
-| [构建与发布](docs/development.md) | 工具链、构建命令、签名、版本管理和验证建议 |
-| [日志与排查](docs/debugging.md) | 开启诊断日志、冷启动抓取和真机排查 |
+| [平台兼容](docs/compatibility.md) | 系统类探测、平台常量、输入转换、动态配色读取回退和兼容边界 |
 
 ## 目录内容
 
@@ -131,7 +124,7 @@ cnWearOverlay {
 | `plugin/` | Gradle 插件、ASM 字节码改写与运行时打包 |
 | `runtime/` | 设备识别、触觉常量、动态配色设置回退、Google Wear 桩类和 consumer R8 规则 |
 | `xposed/` | 独立的 libxposed 模块工程 |
-| `docs/` | 按主题整理的使用、实现与维护文档 |
+| `docs/` | 按主题整理的平台兼容与实现说明 |
 
 开发与协作约束见 [AGENTS.md](AGENTS.md)。
 

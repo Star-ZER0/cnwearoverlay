@@ -165,7 +165,7 @@ final class Platform {
 
     private static Object newHapticConstants(Class<?> hc, int focus, int tick, int limit)
             throws ReflectiveOperationException {
-        // 1.6.2 的基类是 abstract；创建具体子类的新实例，不修改 Kotlin 全局单例。
+        // 1.7.2 / 1.8.0-alpha05 的基类仍为 abstract；创建独立实例，不修改 Kotlin 单例。
         Class<?> concrete = Class.forName(
                 hc.getName() + "$Wear4RotaryHapticConstants", true, hc.getClassLoader());
         java.lang.reflect.Constructor<?> constructor = concrete.getDeclaredConstructor();

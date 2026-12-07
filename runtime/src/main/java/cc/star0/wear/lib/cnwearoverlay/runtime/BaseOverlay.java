@@ -106,7 +106,7 @@ class BaseOverlay {
             return null;
         }
         try {
-            // 1.6.2 的基类是 abstract；创建具体子类的新实例，不修改 Kotlin 全局单例。
+            // 1.7.2 / 1.8.0-alpha05 的基类仍为 abstract；创建独立实例，不修改 Kotlin 单例。
             Class<?> concrete = Class.forName(
                     cls.getName() + "$Wear4RotaryHapticConstants", true, cls.getClassLoader());
             Constructor<?> constructor = concrete.getDeclaredConstructor();

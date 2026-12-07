@@ -1,6 +1,6 @@
 # 项目架构
 
-[返回文档索引](README.md)
+[返回项目文档](../README.md#项目文档)
 
 CN Wear Overlay 有两套交付形态，共享 `runtime/` 源码。Gradle 插件在构建期改写应用及依赖字节码；Xposed 模块在目标应用进程安装 Hook，并在缺少 Google Wear SDK 时补充 DEX。两端的平台判断、触觉常量、输入语义及动态配色回退边界必须一致。
 
@@ -27,7 +27,7 @@ CN Wear Overlay 有两套交付形态，共享 `runtime/` 源码。Gradle 插件
 | [Xposed R8 规则](../xposed/app/proguard-rules.pro) | 保留模块入口及公开无参构造 |
 | [CI 工作流](../.github/workflows/) | 自动构建、签名发版与 Maven Central 发布 |
 
-`CnWearOverlay` 缓存当前平台组件；`BaseOverlay` 提供原样透传、boot classloader 探测、Compose 常量构造、直连马达开关检查和 OPPO 输入转换。各平台组件及具体行为见 [平台兼容](compatibility.md)。`OverlayLog` 的使用见 [日志与排查](debugging.md)。
+`CnWearOverlay` 缓存当前平台组件；`BaseOverlay` 提供原样透传、boot classloader 探测、Compose 常量构造、直连马达开关检查和 OPPO 输入转换。各平台组件及具体行为见 [平台兼容](compatibility.md)。
 
 ## Gradle 插件与打包
 
@@ -39,7 +39,7 @@ CN Wear Overlay 有两套交付形态，共享 `runtime/` 源码。Gradle 插件
 | `patchHapticsKt` | 包装 `HapticsKt.getCustomRotaryConstants` 与 `AndroidComposeView.dispatchGenericMotionEvent`；即使关闭小米重映射，仍将 rotary 包的触觉调用代理到 `CnWearOverlay.performRotaryHapticFeedback`，保留旧 OPPO / 华为路径 |
 | `remapXiaomiConstants` | 在 `InstrumentationScope.ALL` 中将 `View` 及其子类的触觉虚调用改为运行时代理；仅小米 OS3 执行 `4/27 -> 26`，OS4 原样透传，同时包含旧 OPPO / 华为直连逻辑 |
 | `generateStub` | 注入 `cnwearoverlay-stub.jar`；仅与 `patchHapticsKt` 同时开启时才包装 `hasWearSDK(Context)`，执行 `forceWearSdk() \| orig(context)` |
-| `patchDynamicColor` | 独立代理 Settings 三参数读取，处理范围见 [动态配色](dynamic-color.md) |
+| `patchDynamicColor` | 独立代理 Settings 三参数读取，处理范围见 [动态配色读取回退](compatibility.md#动态配色读取异常回退) |
 
 `ExtractRuntimeJars` 通过 `TaskProvider` 在构建期解压插件资源 `/cnwearoverlay-runtime.jar` 及按需使用的 `/cnwearoverlay-stub.jar`，输出到使用方的 `build/cnwearoverlay/`。产物以 `builtBy` 关联到 `implementation`，确保 `:app:clean` 和配置缓存下的依赖顺序正确；不得改为配置期解压。
 
@@ -50,8 +50,29 @@ CN Wear Overlay 有两套交付形态，共享 `runtime/` 源码。Gradle 插件
 - **防止自我递归**：`isInstrumentable` 必须排除 `cc.star0.wear.lib.cnwearoverlay.runtime.*` 和 `com.google.wear.input.WearHapticFeedbackConstants`，避免内部的 View / Settings 透传被再次代理。
 - **保留 `super` 调用**：`PerformHapticFeedbackRewriter` 仅匹配 `Opcodes.INVOKEVIRTUAL`，绝不能改写 `Opcodes.INVOKESPECIAL`；否则静态代理重新虚分派可能重入子类。
 - **保持包装契约**：原方法重命名为 `<name>$cnwear$orig`；新包装方法必须保持参数栈形状、`StackMapTable`（`F_NEW`）及 `visitMaxs`。`getCustomRotaryConstants` 通过 `LDC HapticConstants` 传入 `Class<?>`，确保 R8 改名后引用仍有效。
-- **核实 Compose 字节码**：当前 `HapticsKt`、`HapticConstants$Wear4RotaryHapticConstants`、字段 `scrollFocus` / `scrollTick` / `scrollLimit`、无参构造与 `AndroidComposeView.dispatchGenericMotionEvent` 签名按 Wear Compose **1.6.2** 核实。升级前必须检查实际字节码和类层次，不得盲目放宽匹配。
+- **核实 Compose 字节码**：适配基线为 Wear Compose **1.7.2**，同时核对 **1.8.0-alpha05**。只包装已核实签名且带方法体的静态 `HapticsKt` 方法；输入分发仍要求实例方法。升级前检查实际字节码和类层次，不得盲目放宽匹配。
 - **保持 worker 输入完整**：新增插桩配置时同步扩展、默认值、参数映射与 `@Input`，并核对独立开关及组合行为。
+
+## Compose 适配基线
+
+截至 **2026-12-08**，已检查 Google Maven 发布的 AAR 字节码及对应源码。仓库不直接依赖 Wear Compose；这里的版本表示插桩与反射契约的核查范围，不会改变使用方声明的依赖版本。
+
+| 组件 | 稳定版基线 | 额外核查 |
+| --- | --- | --- |
+| `androidx.wear.compose:compose-foundation` | `1.7.2` | `1.8.0-alpha05` |
+| `androidx.wear.compose:compose-material3` | `1.7.2` | `1.8.0-alpha05` |
+| `androidx.compose.ui:ui-android` | `1.13.1` | `1.10.0`、`1.11.0`、`1.14.0-alpha02` |
+
+UI 的 `1.10.0` / `1.11.0` 分别覆盖上述 Wear Compose 发布元数据中的 UI 依赖版本；最新 UI 单独核查，不能从 Wear Compose 版本推断其类结构。
+
+当前契约如下，Gradle 与 Xposed 两端必须一致：
+
+- `HapticsKt.getCustomRotaryConstants(View): HapticConstants` 为静态方法，`hasWearSDK(Context): boolean` 为私有静态方法；两个版本均保留相同签名。
+- `HapticConstants` 为抽象基类，三个字段 `scrollFocus` / `scrollTick` / `scrollLimit` 的类型均为 `java.lang.Integer`；`HapticConstants$Wear4RotaryHapticConstants` 保留私有无参构造。创建独立实例并反射写字段的方式及 consumer R8 规则继续适用。
+- `AndroidComposeView` 仍继承 `ViewGroup`，`dispatchGenericMotionEvent(MotionEvent): boolean` 为带方法体的实例方法；输入包装保留现有回退和回收语义。
+- Material3 仍以三参数 `Settings.Global.getInt` 读取 `dynamic_color_theme_enabled`，由现有代理处理，详见 [动态配色读取回退](compatibility.md#动态配色读取异常回退)。
+
+后续升级以 [Wear Compose 发布记录](https://developer.android.com/jetpack/androidx/releases/wear-compose)及 [Google Maven 版本元数据](https://dl.google.com/dl/android/maven2/androidx/wear/compose/compose-foundation/maven-metadata.xml)为入口，再核查实际产物。静态签名一致不代表已完成使用方 Release R8 或真机验证。
 
 ## Xposed Hook 与 bridge
 

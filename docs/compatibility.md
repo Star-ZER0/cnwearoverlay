@@ -1,8 +1,8 @@
 # 平台兼容
 
-[返回文档索引](README.md)
+[返回项目文档](../README.md#项目文档)
 
-表冠适配通过系统类识别平台。适配边界与运行环境限制如下；构建依赖版本见 [构建与发布](development.md)，动态配色的独立兼容见 [动态配色](dynamic-color.md)。
+本文汇总表冠适配与动态配色读取的兼容范围。表冠适配通过系统类识别平台，动态配色读取回退独立生效。
 
 ## 探测原则
 
@@ -60,11 +60,58 @@ V2 类用于区分 framework 代际，不代表 V2 马达模式已启用。项�
 
 转换事件未被消费时，必须用原始事件重试一次。正常返回和异常路径的 `finally` 均调用 `recycleRotaryEvent`，仅回收自己创建的副本，不得回收或篡改调用方原始事件。Xposed 与 Gradle 包装同时存在时还需遵守 [防止双重转换的约束](architecture.md#xposed-hook-与-bridge)。
 
+## 动态配色读取异常回退
+
+### 问题与结果
+
+部分系统仅允许 `targetSdkVersion <= 34` 的应用读取 `dynamic_color_theme_enabled`。Wear Compose Material3 通过 `Settings.Global.getInt(ContentResolver, String, int)` 检查动态配色开关时，高 targetSdk 应用可能遇到：
+
+```text
+SecurityException: Settings key: <dynamic_color_theme_enabled> is only readable to apps with targetSdkVersion lower than or equal to: 34
+```
+
+Gradle 插件与 Xposed 模块均先执行原始读取，仅在这个键抛出 `SecurityException` 时返回 `0`，即动态配色关闭。此时 `dynamicColorScheme(context)` 返回 `null`，由应用使用自身默认配色，无需降低 targetSdk。
+
+### 处理边界
+
+共享实现为 [DynamicColorSettings.java](../runtime/src/main/java/cc/star0/wear/lib/cnwearoverlay/runtime/DynamicColorSettings.java)。
+
+| 读取结果 | 处理 |
+| --- | --- |
+| 正常返回数值 | 原样返回 |
+| 设置缺失 | 保留调用方原始默认值 |
+| 精确键 `dynamic_color_theme_enabled` 抛出 `SecurityException` | 返回 `0`，即使调用方传入其他默认值 |
+| 其他键抛出 `SecurityException` | 继续抛出同一个异常对象 |
+| 其他异常 | 原样传递，不捕获 |
+
+回退不修改系统设置、不缓存读取失败，也不依赖品牌、表冠平台或系统是否存在 Google Wear SDK。原生 Wear OS 和未知平台均可独立使用此兼容。
+
+### Gradle 插件
+
+`patchDynamicColor` 默认开启，可在 `cnWearOverlay` 扩展中单独关闭。总开关 `enabled=false` 时不执行任何插桩。
+
+ASM 仅匹配 `Settings.Global.getInt(ContentResolver, String, int)` 的 `INVOKESTATIC`，描述符为 `(Landroid/content/ContentResolver;Ljava/lang/String;I)I`。调用点改为 `DynamicColorSettings.getGlobalInt`，保持参数栈与返回值不变，不依赖 Compose 类名或方法名，因此同一调用出现在应用或依赖其他类中也可处理。
+
+其他重载、反射调用和直接使用 `ContentResolver` 的读取不属于当前 Gradle 补丁范围。必须保留 [runtime 插桩排除规则](architecture.md#asm-改写约束)，防止代理内部原始 Settings 调用被再次改写而递归。
+
+### Xposed 模块
+
+[DynamicColorHook.java](../xposed/app/src/main/java/cc/star0/wear/xposed/cnwearoverlay/DynamicColorHook.java) Hook 同一三参数重载并去优化。原始调用抛出 `SecurityException` 时，委托 `DynamicColorSettings.onGlobalIntReadDenied` 处理；使用 `ExceptionMode.PASSTHROUGH` 保留未处理异常。
+
+Hook 在平台探测之前独立安装于所选应用进程，不依赖 `HapticsKt` 是否存在或被混淆。其他重载或绕过这个方法直接读取 `ContentResolver` 的路径尚未适配。
+
+### 维护与验证
+
+修改兼容范围或回退值时，核对 Gradle 与 Xposed 两端，并同步本页。检查正常值、缺失键默认值、目标键被拒绝、其他键同一异常对象传递、其他异常传递、独立开关，以及原生 Wear OS / 未知平台的 Xposed 安装路径。
+
+日志沿用 `CnWearOverlay` 的动态 DEBUG 开关。在 targetSdk > 34 的受限设备上冷启动实测，确认应用能采用自身默认主题。
+
 ## 版本与覆盖边界
 
 - Gradle 插件编译依赖 AGP API **9.4.1**；使用方的 AGP 兼容性需随项目验证。
-- 当前 Compose 补丁针对 Wear Compose **1.6.2** 的类结构与方法签名，升级后需重新验证实际字节码。
+- 当前稳定适配基线为 Wear Compose **1.7.2**，另已核对 **1.8.0-alpha05**；Compose UI 核查范围及具体契约见 [Compose 适配基线](architecture.md#compose-适配基线)。
+- 已核查的 Wear Compose 在 Android API 35 及以下使用自定义表冠触觉路径；API 36 起使用系统 `ScrollFeedbackProvider`，不经过 `getCustomRotaryConstants`。当前补丁不强制切换这条路径，API 36 及以上厂商设备的触觉适配仍需真机验证。
 - Xposed 声明 `minSdk 26`，bridge DEX 使用 D8 `--min-api 29`；低版本系统的完整功能兼容性尚需验证。
 - Xposed 按名称查找 Compose 类；名称被混淆后 Hook 可能跳过。View Hook 与 SDK bridge 分别尝试安装，效果取决于应用和设备。
 - 模块只处理目标应用进程；LSPosed、LSPatch 等框架需支持对应现代 libxposed API。嵌入框架的实际兼容性需在设备上验证。
-- 编译、静态检查或类探测成功均不代表真机马达执行与震感正确；验证建议见 [构建与发布](development.md#按修改范围验证)。
+- 编译、静态检查或类探测成功均不代表真机马达执行与震感正确。

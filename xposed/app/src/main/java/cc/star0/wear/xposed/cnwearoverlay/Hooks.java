@@ -6,6 +6,7 @@ import cc.star0.wear.lib.cnwearoverlay.runtime.CnWearOverlay;
 import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedInterface.ExceptionMode;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 /**
  * Hook 安装（全部在应用进程内，不触碰 system_server / 系统服务进程）：
@@ -170,8 +171,12 @@ final class Hooks {
     }
 
     private static boolean isGetCustomRotaryConstants(Method m) {
-        // 仅支持 wear-compose 1.6.2 已核实的签名。
-        return m.getParameterCount() == 1
+        // Wear Compose 1.7.2 / 1.8.0-alpha05 均为普通静态方法，与 Gradle 包装条件一致。
+        int modifiers = m.getModifiers();
+        return Modifier.isStatic(modifiers)
+                && !Modifier.isAbstract(modifiers)
+                && !Modifier.isNative(modifiers)
+                && m.getParameterCount() == 1
                 && m.getParameterTypes()[0] == View.class
                 && m.getName().equals("getCustomRotaryConstants")
                 && m.getReturnType()

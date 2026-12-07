@@ -112,9 +112,13 @@ final class CnWearOverlayClassVisitor extends ClassVisitor {
             dispatchAccess = access;
             return wrap(super.visitMethod(access, name + ORIG_SUFFIX, descriptor, signature, exceptions));
         }
+        // Wear Compose 1.7.2 / 1.8.0-alpha05 的两个入口均为带方法体的静态方法。
+        boolean isStaticMethod = (access & Opcodes.ACC_STATIC) != 0
+                && (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0;
         // 层 1：仅匹配当前 getCustomRotaryConstants 签名。
         if (isHapticsKt
                 && patchHaptics
+                && isStaticMethod
                 && "getCustomRotaryConstants".equals(name)
                 && DESC_GET_CUSTOM_ROTARY_CONSTANTS.equals(descriptor)) {
             renamedGcrc = true;
@@ -127,6 +131,7 @@ final class CnWearOverlayClassVisitor extends ClassVisitor {
         // 层 2：重命名 hasWearSDK
         if (isHapticsKt
                 && patchHasWearSdk
+                && isStaticMethod
                 && "hasWearSDK".equals(name)
                 && DESC_HAS_WEAR_SDK.equals(descriptor)) {
             renamedHws = true;
