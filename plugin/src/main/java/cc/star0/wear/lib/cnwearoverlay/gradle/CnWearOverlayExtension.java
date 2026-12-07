@@ -7,7 +7,7 @@ import org.gradle.api.provider.Property;
  * cnWearOverlay {
  *     enabled = true                    // 总开关
  *     patchHapticsKt = true             // 字节码补丁：HapticsKt.getCustomRotaryConstants / hasWearSDK
- *     remapXiaomiConstants = true         // 调用点重写：View.performHapticFeedback(CLOCK_TICK/SEGMENT_FREQUENT_TICK) -> SEGMENT_TICK（仅小米生效）
+ *     remapXiaomiConstants = true         // 调用点重写：View.performHapticFeedback(CLOCK_TICK/SEGMENT_FREQUENT_TICK) -> SEGMENT_TICK（仅小米 OS3 生效）
  *     generateStub = true               // 生成 com.google.wear.input.WearHapticFeedbackConstants 桩类
  *     patchDynamicColor = true          // 动态配色设置读取被拒绝时回退到默认主题
  * }
@@ -30,7 +30,7 @@ public interface CnWearOverlayExtension {
 
     /**
      * 是否把应用内所有 android.view.View.performHapticFeedback(int)/(int,int) 调用点
-     * 重写为运行时代理；代理仅在小米设备上把 CLOCK_TICK(4)/SEGMENT_FREQUENT_TICK(27)
+     * 重写为运行时代理；代理仅在小米 OS3 上把 CLOCK_TICK(4)/SEGMENT_FREQUENT_TICK(27)
      * 重映射为 SEGMENT_TICK(26)，也为旧 OPPO 的 12 与华为的 19/18/20 提供直接播放表冠波形的路径。
      * 其余设备与常量原样透传。
      */

@@ -10,7 +10,7 @@ import java.lang.reflect.Method;
 /**
  * Hook 安装（全部在应用进程内，不触碰 system_server / 系统服务进程）：
  *   - 目标 1：hook {@code android.view.View.performHapticFeedback(int)/(int,int)}
- *       —— 仅小米设备把 CLOCK_TICK(4)/SEGMENT_FREQUENT_TICK(27) 重映射为 SEGMENT_TICK(26)；
+ *       —— 仅小米 OS3 把 CLOCK_TICK(4)/SEGMENT_FREQUENT_TICK(27) 重映射为 SEGMENT_TICK(26)；
  *       —— 旧 OPPO 的 12 直接播放 302，华为的 19/18/20 通过 VibratorEx 直接播放表冠波形，
  *          失败返回 false；其余设备与常量直接放行。
  *   - 目标 2：hook {@code androidx...rotary.HapticsKt.getCustomRotaryConstants(View)}
@@ -40,7 +40,7 @@ final class Hooks {
         if (!platform.isActive()) {
             return;
         }
-        if (platform.isXiaomi() || platform.isOppoLegacy() || platform.isHuawei()) {
+        if (platform.isXiaomiOs3() || platform.isOppoLegacy() || platform.isHuawei()) {
             hookViewPerformHapticFeedback(xp, platform);
         }
         if (platform.isOppo()) {
@@ -67,7 +67,7 @@ final class Hooks {
     }
 
     // ------------------------------------------------------------------
-    // 目标 1：小米常量重映射，以及旧 OPPO 的 12 -> 302
+    // 目标 1：小米 OS3 常量重映射，以及旧 OPPO 的 12 -> 302
     // ------------------------------------------------------------------
 
     private static void hookViewPerformHapticFeedback(XposedInterface xp, Platform platform) {

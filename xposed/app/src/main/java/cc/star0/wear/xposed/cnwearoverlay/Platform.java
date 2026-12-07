@@ -5,9 +5,9 @@ package cc.star0.wear.xposed.cnwearoverlay;
  * 判定依据：
  *   - 只探测 boot classpath 的小米 framework / SDK 类或 OPPO 线性马达类，不依赖厂商名称。
  *   - 小米手表：wear-compose 走 Wear4 常量 (19,18,20) 即 SCROLL_ITEM_FOCUS/SCROLL_TICK/
- *       SCROLL_LIMIT —— 小米注入将 18/20 映射为 210 表冠旋转、19 映射为 211 键盘反馈；
- *       CLOCK_TICK(4)/SEGMENT_FREQUENT_TICK(27) 被系统映射到 TEXTURE_TICK(21)，
- *       为修复这些常量的震感异常，重映射为 SEGMENT_TICK(26)（EFFECT_TICK -> 210）。
+ *       SCROLL_LIMIT；有 VibrationEffectIdV2 为 XIAOMI（OS4），触觉常量原样透传；
+ *       仅有旧标记为 XIAOMI_OS3，18/20 映射为 210 表冠旋转、19 映射为 211 键盘反馈。
+ *       仅 OS3 把 CLOCK_TICK(4)/SEGMENT_FREQUENT_TICK(27) 重映射为 SEGMENT_TICK(26)。
  *   - OPPO 手表：同时有 LinearmotorVibrator 和 HapticScrollFeedbackProvider 为 MODERN，
  *       只有前者为 LEGACY；均向 Compose 提供 12，LEGACY 由 View Hook 直接播放波形 302。
  *   - 华为手表（HUAWEI）：存在 com.huawei.android.os.VibratorEx；向 Compose 提供 (19,18,20)，
@@ -38,6 +38,8 @@ final class Platform {
             "com.xiaomi.miwear.input.WearHapticFeedbackConstants";
     // framework.jar 中的稳定标记，不依赖可选 wear-sdk.jar 的加载方式。
     private static final String XIAOMI_FRAMEWORK = "miwear.os.VibrationEffectId";
+    // OS4 新增此类；类的存在不表示系统已启用 ro.product.vibrate_v2。
+    private static final String XIAOMI_FRAMEWORK_V2 = "miwear.os.VibrationEffectIdV2";
     // 两代 OPPO 都有此客户端，需结合滚动反馈类判断 12 是否由系统路由到 302。
     private static final String OPPO_VIBRATOR =
             "android.os.linearmotorvibrator.LinearmotorVibrator";
@@ -45,10 +47,11 @@ final class Platform {
     private static final String HUAWEI_VIBRATOR_EX = "com.huawei.android.os.VibratorEx";
 
     static final int STATE_INACTIVE = 0;
-    static final int STATE_XIAOMI = 1;
+    static final int STATE_XIAOMI_OS3 = 1;
     static final int STATE_OPPO_MODERN = 2;
     static final int STATE_OPPO_LEGACY = 3;
     static final int STATE_HUAWEI = 4;
+    static final int STATE_XIAOMI = 5;
 
     private final int state;
     private Platform(int state) {
@@ -57,6 +60,7 @@ final class Platform {
 
     static Platform detect() {
         boolean google = hasSystemClass(GOOGLE_WEAR_CONSTANTS);
+        boolean xiaomiV2 = hasSystemClass(XIAOMI_FRAMEWORK_V2);
         boolean xiaomiFramework = hasSystemClass(XIAOMI_FRAMEWORK);
         boolean xiaomiSdk = hasSystemClass(XIAOMI_WEAR_CONSTANTS);
         boolean oppo = hasSystemClass(OPPO_VIBRATOR);
@@ -65,8 +69,11 @@ final class Platform {
         if (google) {
             return new Platform(STATE_INACTIVE);
         }
-        if (xiaomiFramework || xiaomiSdk) {
+        if (xiaomiV2) {
             return new Platform(STATE_XIAOMI);
+        }
+        if (xiaomiFramework || xiaomiSdk) {
+            return new Platform(STATE_XIAOMI_OS3);
         }
         if (oppo) {
             return new Platform(hasSystemClass(OPPO_SCROLL_FEEDBACK)
@@ -97,7 +104,11 @@ final class Platform {
     }
 
     boolean isXiaomi() {
-        return state == STATE_XIAOMI;
+        return state == STATE_XIAOMI || isXiaomiOs3();
+    }
+
+    boolean isXiaomiOs3() {
+        return state == STATE_XIAOMI_OS3;
     }
 
     boolean isOppo() {
@@ -127,9 +138,9 @@ final class Platform {
                         || feedbackConstant == HUAWEI_LIMIT);
     }
 
-    /** 目标 2：仅小米上把 4/27 重映射为 26；其余原样透传。 */
+    /** 目标 2：仅小米 OS3 上把 4/27 重映射为 26；其余原样透传。 */
     int remapFeedbackConstant(int feedbackConstant) {
-        if (isXiaomi()
+        if (isXiaomiOs3()
                 && (feedbackConstant == CLOCK_TICK
                         || feedbackConstant == SEGMENT_FREQUENT_TICK)) {
             return SEGMENT_TICK;

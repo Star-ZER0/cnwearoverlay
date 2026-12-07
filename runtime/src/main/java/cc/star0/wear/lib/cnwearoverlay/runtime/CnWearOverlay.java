@@ -17,7 +17,12 @@ public final class CnWearOverlay {
     private CnWearOverlay() {}
 
     public static boolean isXiaomi() {
-        return component() instanceof XiaomiHaptics;
+        BaseOverlay component = component();
+        return component instanceof XiaomiHaptics || component instanceof XiaomiOs3Haptics;
+    }
+
+    public static boolean isXiaomiOs3() {
+        return component() instanceof XiaomiOs3Haptics;
     }
 
     public static boolean isOppo() {
@@ -62,6 +67,10 @@ public final class CnWearOverlay {
         if (XiaomiHaptics.isAvailable()) {
             OverlayLog.debug("platform=XIAOMI active=true");
             return new XiaomiHaptics();
+        }
+        if (XiaomiOs3Haptics.isAvailable()) {
+            OverlayLog.debug("platform=XIAOMI_OS3 active=true");
+            return new XiaomiOs3Haptics();
         }
         if (OppoModernHaptics.isAvailable()) {
             OverlayLog.debug("platform=OPPO_MODERN active=true");

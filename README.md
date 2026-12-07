@@ -8,7 +8,7 @@
 ## 项目用途
 - 为小米 / OPPO / 华为手表补充 Wear Compose 表冠触觉震动
 - 修复小米 / OPPO / 华为手表因缺少 `com.google.wear.input.WearHapticFeedbackConstants` 导致的 `ClassNotFoundException` 闪退崩溃
-- 修复小米手表部分触觉反馈常量 `CLOCK_TICK` / `SEGMENT_FREQUENT_TICK` 魔改导致的震感异常
+- 仅在小米 OS3 修复触觉反馈常量 `CLOCK_TICK` / `SEGMENT_FREQUENT_TICK` 魔改导致的震感异常；OS4 已由系统修复，原样透传
 - 缓解读取 `dynamic_color_theme_enabled` 被系统拒绝时的 `SecurityException` 闪退，回退到应用默认配色
 
 > [!NOTE]
@@ -105,7 +105,7 @@ cnWearOverlay {
 | --- | --- |
 | `enabled` | 总开关；关闭后不注入运行时或修改 ASM 字节码 |
 | `patchHapticsKt` | 适配 Wear Compose 的表冠常量、输入（OPPO）和旧版 OPPO / 华为触觉调用；不依赖小米重映射开关 |
-| `remapXiaomiConstants` | 将应用及依赖的 `View.performHapticFeedback` 调用接入运行时代理，重映射小米常量，并支持旧版 OPPO 的 `12` → `302` 与华为的 `19/18/20` → `VibratorEx` 路径 |
+| `remapXiaomiConstants` | 将应用及依赖的 `View.performHapticFeedback` 调用接入运行时代理，仅在小米 OS3 重映射 `4/27 → 26`，并支持旧版 OPPO 的 `12` → `302` 与华为的 `19/18/20` → `VibratorEx` 路径；小米 OS4 原样透传 |
 | `generateStub` | 注入缺失的 `com.google.wear.input.WearHapticFeedbackConstants` 桩类；与 `patchHapticsKt` 同时开启时才包装 `hasWearSDK` |
 | `patchDynamicColor` | 代理 `Settings.Global.getInt(ContentResolver, String, int)`；仅在 `dynamic_color_theme_enabled` 读取抛出 `SecurityException` 时返回 `0`，独立于触觉与桩类开关 |
 
@@ -166,6 +166,8 @@ Xposed 工程使用 Gradle **9.7.1**、AGP **9.3.3**、Android SDK **37**，Java
 - Gradle 插件编译依赖 AGP API **9.4.1**，使用方的 AGP 兼容性需随具体项目验证。
 - 当前 Compose 补丁针对 Wear Compose **1.6.2** 的类结构与方法签名；升级依赖后需重新验证。
 - 小米的表冠常量为 `(19, 18, 20)`，OPPO 为 `(12, 12, 12)`，华为为 `(19, 18, 20)`，顺序为 focus / tick / limit。
+- 小米通过 boot classpath 区分两代：存在 `miwear.os.VibrationEffectIdV2` 为 `XIAOMI`（OS4）；仅有旧标记 `miwear.os.VibrationEffectId` 或 `com.xiaomi.miwear.input.WearHapticFeedbackConstants` 为 `XIAOMI_OS3`。仅 OS3 将 `CLOCK_TICK(4)` / `SEGMENT_FREQUENT_TICK(27)` 重映射为 `SEGMENT_TICK(26)`；OS4 保留系统处理，Xposed 不安装这项 View Hook。两代均继续补充 Wear Compose 常量与缺失 SDK。
+- V2 类的存在用于区分 framework 代际；`ro.product.vibrate_v2` 由系统控制，项目不读取或修改该属性。
 - OPPO 鼠标滚轮转 rotary 时，MODERN 仅接受设备名精确为 `oplus_crown` 的输入，LEGACY 不限制设备名；两者均要求单指 `ACTION_SCROLL` 及有限非零的 `AXIS_VSCROLL`。
 - OPPO 按系统类区分两代：同时存在 `android.os.linearmotorvibrator.LinearmotorVibrator` 和 `android.view.HapticScrollFeedbackProvider` 为 `OPPO_MODERN`，仅存在前者为 `OPPO_LEGACY`。MODERN 将 `12` 交给系统；LEGACY 直接播放表冠波形 `302`（强度 `2`、不循环），保留 View / 系统触觉开关及调用 flags 的语义。反射、服务或权限不可用时返回 `false`。
 - 华为（`HUAWEI`）通过 boot classpath 中的 `com.huawei.android.os.VibratorEx` 识别；向 Compose 提供 `(19, 18, 20)`，拦截表冠触觉调用并反射调用 `VibratorEx.isSupportHwVibrator` / `setHwVibrator`，`tick(18)` 播放 `watchhaptic.crown.strength1`、`focus(19)` 播放 `watchhaptic.crown.strength2`、`limit(20)` 播放 `watchhaptic.crown.strength3`，保留 View / 系统触觉开关及调用 flags 语义。不支持、无 `VIBRATE` 权限或反射异常时返回 `false`；输入侧本身为标准 `SOURCE_ROTARY_ENCODER`，无需转换。
