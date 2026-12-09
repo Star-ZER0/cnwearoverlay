@@ -55,11 +55,18 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets.getByName("test").java.directories.add("../../runtime/src/test/java")
 }
 
 // 单独生成兼容 DEX，供 ART 的 native 类查找直接使用。
 val sdkComponents = androidComponents.sdkComponents
 val bootClasspathFiles = sdkComponents.bootClasspath.map { classpath -> classpath.map { it.asFile } }
+val wearSdkReference = bootClasspathFiles.map { it.first().resolveSibling("optional/wear-sdk.jar") }
+tasks.withType<Test>().configureEach {
+    inputs.file(wearSdkReference)
+    doFirst { systemProperty("cnwearoverlay.wearSdkReference", wearSdkReference.get().absolutePath) }
+}
 val d8Jar = sdkComponents.sdkDirectory.map { sdkDir ->
     sdkDir.file("build-tools/${android.buildToolsVersion}/lib/d8.jar").asFile
 }
@@ -112,4 +119,8 @@ dependencies {
     implementation(files(moduleRuntimeJar))
     // libxposed API 1.0.2（= 构件 102.0.0）：compileOnly，绝不打包进 APK
     compileOnly("io.github.libxposed:api:102.0.0")
+    testImplementation(files(wearSdkBridgeJar))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("org.ow2.asm:asm:9.10.1")
 }

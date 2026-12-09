@@ -39,7 +39,7 @@ jobs:
         run: ./xposed/gradlew -p . :plugin:build --no-daemon --stacktrace
 
       - name: Build Xposed APKs
-        run: ./xposed/gradlew -p xposed :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
+        run: ./xposed/gradlew -p xposed :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
 
       - name: Upload APKs
         uses: actions/upload-artifact@v7

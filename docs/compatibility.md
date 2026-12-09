@@ -2,7 +2,7 @@
 
 [返回项目文档](../README.md#项目文档)
 
-本文汇总表冠适配与动态配色读取的兼容范围。表冠适配通过系统类识别平台，动态配色读取回退独立生效。
+本文汇总表冠适配、缺失 Wear SDK 与动态配色读取的兼容范围。表冠适配通过系统类识别平台，缺失库与动态配色回退独立生效。
 
 ## 探测原则
 
@@ -59,6 +59,37 @@ V2 类用于区分 framework 代际，不代表 V2 马达模式已启用。项�
 仅复制 `PointerProperties` / `PointerCoords`，把 `AXIS_VSCROLL` 原值写入 `AXIS_SCROLL`，并设置 source 为 `SOURCE_ROTARY_ENCODER`，不缩放、不取反。
 
 转换事件未被消费时，必须用原始事件重试一次。正常返回和异常路径的 `finally` 均调用 `recycleRotaryEvent`，仅回收自己创建的副本，不得回收或篡改调用方原始事件。Xposed 与 Gradle 包装同时存在时还需遵守 [防止双重转换的约束](architecture.md#xposed-hook-与-bridge)。
+
+## 缺失 Wear SDK 兼容
+
+部分国产安卓手表没有 `com.google.wear.*`，或仅提供触觉常量等少量类型。Android 版本足够高、触觉类存在，都不能保证 Google Wear 服务可用。缺失的 `Sdk`、`WearApiVersion`、manager、回调接口及方法签名中的类型，都可能导致 AndroidX 或应用在加载时崩溃。
+
+共享 [兼容实现](../runtime/src/main/java/com/google/wear/) 以 Android 37 `optional/wear-sdk.jar` 的 67 个公开类型及其公开方法、常量为基线，包括嵌套类型：
+
+| API | 缺少真实 SDK 时的行为 |
+| --- | --- |
+| `Sdk` / `WearApiVersion` | 版本值为 `0`，能力与版本查询为 `false`；已知 manager 返回不可用对象，避免 AndroidX 直接解引用时出现空指针 |
+| 环境模式 | 提供 controller 与注册接口，保持交互态；不合成环境模式切换，不持有 Activity 或监听器 |
+| 手势 | 支持动作与已启用动作为空，不合成手势事件 |
+| 手机交互 | 状态监听通过调用方 Executor 返回不可用；启动请求调用失败回调，避免永久等待 |
+| Tiles / Complications / 表盘推送 | 列表查询返回空列表，写入及安装通过失败回调结束 |
+| 系统模式与设置 | 模式报告不支持，布尔状态为关闭，不修改系统设置 |
+| 表盘数据、文本与表达式 | 保存本地值；时间格式使用 Android ICU，表达式不求值；Parcel 仅支持本实现往返，不兼容 Google 私有 IPC 格式 |
+| `WearHapticFeedbackConstants` | 继续委托现有平台触觉实现 |
+
+回退 manager 只保证缺失库场景可降级，不提供 Google 服务或读取厂商的同类服务状态。应用仍应处理不支持及异步失败。`Sdk` 的能力判断与表冠适配强制启用常量的 `hasWearSDK` 包装相互独立；不得为了通过探测而把通用 SDK 能力声明为可用。
+
+Gradle 的 `generateStub=true` 注入兼容类和保护系统 SDK 优先级所需的 R8 规则。Xposed 在目标应用首个 `onPackageReady` 内、平台探测及 Compose 类加载之前补缺；检测完整清单，不以单个触觉类存在为依据。真实系统或应用实现始终优先，已有类不会被覆盖。详细顺序见 [bridge 架构](architecture.md#xposed-hook-与-bridge)。
+
+覆盖边界：
+
+- 基线之外的私有类、厂商扩展及后续 SDK 新增 API 仍需根据崩溃栈补充。
+- 仅补充缺失类，不能修复已存在类的错误实现或方法签名；应用自行打包同名实现时，Gradle 接入需关闭 `generateStub` 避免重复类。
+- Xposed 无法挽救 `onPackageReady` 之前已经发生的类加载失败；追加失败会恢复原 DEX 列表，但不能撤销 ART 已完成的类加载。
+- Android 桩不进入交付物；运行时依赖对应 Android API 的接口仍受设备 API 版本限制。
+- 本地回归测试以 Robolectric Android 34 覆盖 manager 降级、异步回调与 Parcel；不代表国产固件、真实 Wear OS 或 Hook 框架的真机验证。
+
+开发检查命令：`./xposed/gradlew -p . :plugin:build`、`./xposed/gradlew -p xposed :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease`。测试源码位于 `runtime/src/test/java` 及 `xposed/app/src/test/java`，由 Xposed 构建执行，共享同一份 runtime 实现。
 
 ## 动态配色读取异常回退
 

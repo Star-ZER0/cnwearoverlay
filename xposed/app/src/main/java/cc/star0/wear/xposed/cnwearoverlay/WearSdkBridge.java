@@ -1,5 +1,6 @@
 package cc.star0.wear.xposed.cnwearoverlay;
 
+import cc.star0.wear.lib.cnwearoverlay.runtime.WearSdkClasses;
 import dalvik.system.BaseDexClassLoader;
 import dalvik.system.InMemoryDexClassLoader;
 import java.io.ByteArrayOutputStream;
@@ -14,18 +15,12 @@ import java.util.zip.ZipFile;
 
 /** 为 native ART 类查找补充缺失的 Google SDK；无需依赖 R8 后的 Compose 类名。 */
 final class WearSdkBridge {
-    static final String CONSTANTS = "com.google.wear.input.WearHapticFeedbackConstants";
     static final String ASSET = "assets/cnwearoverlay/classes.dex";
 
     private WearSdkBridge() {}
 
     static void install(ClassLoader appLoader, String moduleApk) throws Exception {
-        try {
-            Class.forName(CONSTANTS, false, appLoader);
-            return;
-        } catch (ClassNotFoundException missing) {
-            // 仅补缺失类；真实 SDK 或应用已有实现保持优先。
-        }
+        if (WearSdkClasses.isComplete(appLoader)) return;
         if (!(appLoader instanceof BaseDexClassLoader)) {
             throw new IllegalArgumentException("Unsupported target classloader: " + appLoader);
         }
@@ -38,11 +33,13 @@ final class WearSdkBridge {
         Field elements = Objects.requireNonNull(targetPathList).getClass().getDeclaredField("dexElements");
         elements.setAccessible(true);
         synchronized (appLoader) {
+            if (WearSdkClasses.isComplete(appLoader)) return;
             Object original = elements.get(targetPathList);
             elements.set(targetPathList, appendElements(original, elements.get(bridgePathList)));
             try {
-                Class.forName(CONSTANTS, false, appLoader);
-            } catch (ClassNotFoundException | LinkageError error) {
+                // 不能以触觉类存在代表整个 SDK 可用；部分固件只提供了该类。
+                WearSdkClasses.verify(appLoader);
+            } catch (ClassNotFoundException | LinkageError | RuntimeException error) {
                 elements.set(targetPathList, original);
                 throw error;
             }

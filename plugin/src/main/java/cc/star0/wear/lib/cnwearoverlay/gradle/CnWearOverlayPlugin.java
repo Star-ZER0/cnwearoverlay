@@ -169,7 +169,7 @@ public final class CnWearOverlayPlugin implements Plugin<Project> {
         return resource.substring(resource.lastIndexOf('/') + 1);
     }
 
-    /** 从插件 jar 内嵌资源解压运行时辅助 jar 与 com.google.wear.input 桩 jar。 */
+    /** 从插件 jar 内嵌资源解压运行时辅助 jar 与 com.google.wear.* 兼容 jar。 */
     @DisableCachingByDefault(because = "Extracting two small embedded JARs is cheaper than caching them")
     public static abstract class ExtractRuntimeJars extends DefaultTask {
 
