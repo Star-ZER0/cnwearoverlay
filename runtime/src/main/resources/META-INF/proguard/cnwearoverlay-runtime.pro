@@ -15,8 +15,3 @@
 -keep,allowoptimization class androidx.wear.compose.foundation.rotary.HapticConstants$Wear4RotaryHapticConstants {
     <init>();
 }
-
-# 系统的真实 Wear SDK 应在 parent-first 加载时覆盖回退实现。
-# 保留类与成员名称并禁止优化，避免把 false / 0 内联到调用方、或改名绕开真实系统类。
-# 仍允许裁剪不可达类型；未使用的 API 无需留在使用方 APK 中。
--keep,allowshrinking class com.google.wear.** { *; }

@@ -37,8 +37,6 @@ final class Hooks {
         } catch (Throwable t) {
             xp.log(Log.WARN, TAG, "dynamic color settings hook failed", t);
         }
-        // SDK 缺失与表冠平台独立；在加载任何 Compose 类之前补齐验证器可能解析的类型。
-        installMissingWearSdk(xp, appClassLoader);
         Platform platform = Platform.detect();
         if (!platform.isActive()) {
             return;
@@ -53,6 +51,7 @@ final class Hooks {
                 xp.log(Log.WARN, TAG, "Compose crown input hook failed", t);
             }
         }
+        installMissingWearSdk(xp, appClassLoader);
         try {
             hookHapticsKt(xp, platform, appClassLoader);
         } catch (Throwable t) {

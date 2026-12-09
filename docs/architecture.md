@@ -19,10 +19,8 @@ CN Wear Overlay 有两套交付形态，共享 `runtime/` 源码。Gradle 插件
 | [CnWearOverlayClassVisitor.java](../plugin/src/main/java/cc/star0/wear/lib/cnwearoverlay/gradle/asm/CnWearOverlayClassVisitor.java) | Compose 方法包装、输入包装、触觉与 Settings 调用点改写 |
 | [runtime 源码](../runtime/src/main/java/cc/star0/wear/lib/cnwearoverlay/runtime/) | `CnWearOverlay` 稳定入口、`BaseOverlay` 及各平台组件、日志与动态配色代理 |
 | [WearHapticFeedbackConstants.java](../runtime/src/main/java/com/google/wear/input/WearHapticFeedbackConstants.java) | 缺失的 Google Wear 常量桩类，方法委托给 `CnWearOverlay` |
-| [Wear SDK 兼容类](../runtime/src/main/java/com/google/wear/) | Android 37 Wear SDK 公开类型、能力探测与不可用服务回退 |
-| [WearSdkClasses.java](../runtime/src/main/java/cc/star0/wear/lib/cnwearoverlay/runtime/WearSdkClasses.java) | Xposed 校验的公开类型清单；独立于 boot 平台探测 |
 | [Android 编译桩](../runtime/src/stubs/android/) | 仅用于插件编译内嵌 runtime，不随产物分发 |
-| [consumer R8 规则](../runtime/src/main/resources/META-INF/proguard/cnwearoverlay-runtime.pro) | 保护 Compose 反射契约与 Wear SDK 系统类替换语义 |
+| [consumer R8 规则](../runtime/src/main/resources/META-INF/proguard/cnwearoverlay-runtime.pro) | 保护 Compose 反射契约 |
 | [Xposed 构建脚本](../xposed/app/build.gradle.kts) | 以 Android `bootClasspath` 编译 runtime，并通过 D8 生成 bridge |
 | [Xposed 源码](../xposed/app/src/main/java/cc/star0/wear/xposed/cnwearoverlay/) | 模块入口、`Platform`、`Hooks`、动态配色与输入 Hook、`WearSdkBridge` |
 | [Xposed 元数据](../xposed/app/src/main/resources/META-INF/xposed/) | `java_init.list`、`module.prop`，声明 `minApiVersion=101` / `targetApiVersion=102` |
@@ -49,7 +47,7 @@ CN Wear Overlay 有两套交付形态，共享 `runtime/` 源码。Gradle 插件
 
 ## ASM 改写约束
 
-- **防止自我递归**：`isInstrumentable` 必须排除 `cc.star0.wear.lib.cnwearoverlay.runtime.*` 和整个 `com.google.wear.*` 包，避免内部的 View / Settings 透传被再次代理。
+- **防止自我递归**：`isInstrumentable` 必须排除 `cc.star0.wear.lib.cnwearoverlay.runtime.*` 和 `com.google.wear.input.WearHapticFeedbackConstants`，避免内部的 View / Settings 透传被再次代理。
 - **保留 `super` 调用**：`PerformHapticFeedbackRewriter` 仅匹配 `Opcodes.INVOKEVIRTUAL`，绝不能改写 `Opcodes.INVOKESPECIAL`；否则静态代理重新虚分派可能重入子类。
 - **保持包装契约**：原方法重命名为 `<name>$cnwear$orig`；新包装方法必须保持参数栈形状、`StackMapTable`（`F_NEW`）及 `visitMaxs`。`getCustomRotaryConstants` 通过 `LDC HapticConstants` 传入 `Class<?>`，确保 R8 改名后引用仍有效。
 - **核实 Compose 字节码**：适配基线为 Wear Compose **1.7.2**，同时核对 **1.8.0-alpha05**。只包装已核实签名且带方法体的静态 `HapticsKt` 方法；输入分发仍要求实例方法。升级前检查实际字节码和类层次，不得盲目放宽匹配。
@@ -83,10 +81,10 @@ UI 的 `1.10.0` / `1.11.0` 分别覆盖上述 Wear Compose 发布元数据中的
 安装顺序如下：
 
 1. 独立安装 `DynamicColorHook`。
-2. 安装 `WearSdkBridge`；SDK 缺失兼容不受表冠平台限制，也必须先于任何 Compose 类查找。
-3. 探测平台；非激活平台到此退出表冠适配。
-4. 仅 `XIAOMI_OS3` / `OPPO_LEGACY` / `HUAWEI` Hook `View.performHapticFeedback(int)` 与 `(int, int)`，并 `deoptimize`；小米 OS4 不安装这项 View Hook。
-5. OPPO 安装 `CrownMouseHook`。
+2. 探测平台；非激活平台到此退出表冠适配。
+3. 仅 `XIAOMI_OS3` / `OPPO_LEGACY` / `HUAWEI` Hook `View.performHapticFeedback(int)` 与 `(int, int)`，并 `deoptimize`；小米 OS4 不安装这项 View Hook。
+4. OPPO 安装 `CrownMouseHook`。
+5. 安装 `WearSdkBridge`。
 6. 按名查找并 Hook `HapticsKt.getCustomRotaryConstants`。
 
 动态配色、输入、bridge 与 Compose Hook 分别捕获安装异常。动态配色不依赖平台识别或 Compose 类名；按名称查找的 Compose Hook 遇到目标类被混淆时可能跳过，View Hook 与 bridge 仍分别尝试安装。
@@ -95,16 +93,12 @@ UI 的 `1.10.0` / `1.11.0` 分别覆盖上述 Wear Compose 发布元数据中的
 
 `CrownMouseHook` 使用 `ExceptionMode.PASSTHROUGH` 保留原始异常；安装前探测 `dispatchGenericMotionEvent$cnwear$orig`。应用已被 Gradle 插件包装时跳过输入 Hook，避免双重转换。
 
-bridge 由 `compileWearSdkBridge` → `wearSdkBridgeJar` → `dexWearSdkBridge` 生成，使用 Android boot classpath 和 D8 `--min-api 29`，不经过主 APK 的 R8。完整 runtime 与 `com.google.wear.*` 兼容类打入 `assets/cnwearoverlay/classes.dex`。模块主 DEX 的辅助类来自同次编译的 `moduleRuntimeJar`，不包含 Google 桩。
+bridge 由 `compileWearSdkBridge` → `wearSdkBridgeJar` → `dexWearSdkBridge` 生成，使用 Android boot classpath 和 D8 `--min-api 29`，不经过主 APK 的 R8。完整 runtime 与 Google 常量桩打入 `assets/cnwearoverlay/classes.dex`。模块主 DEX 的辅助类来自同次编译的 `moduleRuntimeJar`，不包含 Google 桩。
 
-`WearSdkBridge` 通过 `WearSdkClasses` 检查 Android 37 Wear SDK 的 67 个公开类型（含嵌套类型）。只找到触觉常量类不能代表整个 SDK 存在。清单按基类型在前排序，使用 `Class.forName(name, false, appLoader)`，遇到首个缺失类型或链接错误立即停止，不触发静态初始化。
-
-缺失时将兼容 DEX 追加至 `pathList.dexElements` 末尾，保留系统及应用已有类优先。锁内再次检查，追加后校验整份清单；失败恢复原 `dexElements`。已加载的真实类不会替换，因此不能修复已有实现的错误方法签名。平台识别仍只使用 boot classloader，不受注入类影响。
+`WearSdkBridge` 仅在目标 `BaseDexClassLoader` 缺少 Google 常量类时，将兼容 DEX 追加至 `pathList.dexElements` 末尾，保留应用或系统已有类优先；校验失败必须原子回滚。
 
 ## Android 桩与 R8
 
 在 runtime 使用新的 `android.*` 类或方法时，必须同步在 `runtime/src/stubs/android/` 补齐精确签名。插件用编译桩、Xposed 用真实 Android SDK 编译同份源码，两种环境均需核对。
 
 consumer 规则使用 `-keep,allowshrinking,allowoptimization` 保留 `HapticConstants` 类名，以支持 `cls.getName() + "$Wear4RotaryHapticConstants"`；用 `-keepclassmembers` 保护三个反射字段，防止常量传播；以 `-if` 条件保留具体子类及无参构造。修改反射字段或类名拼接逻辑时同步更新规则，并在实际使用方的 Release R8 构建中验证。
-
-`com.google.wear.*` 使用 `-keep,allowshrinking` 保留类名与成员名并禁止优化。否则 R8 可能将回退的 `false` / `0` 内联到调用方，或改名后绕开系统真实 SDK；未被使用的 API 仍可裁剪。不得把能力值改成可由 javac 内联的编译期常量。

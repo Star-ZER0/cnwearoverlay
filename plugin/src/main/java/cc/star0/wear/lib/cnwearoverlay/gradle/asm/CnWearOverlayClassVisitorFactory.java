@@ -14,7 +14,7 @@ import org.objectweb.asm.ClassVisitor;
  * 留空由框架注入；需具备无参构造（隐式）。
  * 通过 isInstrumentable 做廉价过滤：
  *   - 排除运行时类自身（否则代理方法会递归重写自身调用，导致无限递归）；
- *   - 排除全部 com.google.wear 兼容类；
+ *   - 排除 com.google.wear.input 桩类；
  *   - patchHapticsKt 开启时命中 rotary 包（含触觉调用点）和 Compose 的通用输入入口；
  *   - remapXiaomiConstants 开启时接受全部其余类（业务代码的 CLOCK_TICK 调用点可能在任何类里）。
  *   - patchDynamicColor 开启时接受全部其余类（不依赖 Compose 类名，支持被内联的设置读取）。
@@ -24,7 +24,7 @@ public abstract class CnWearOverlayClassVisitorFactory
 
     private static final String ROTARY_PACKAGE = "androidx.wear.compose.foundation.rotary.";
     private static final String COMPOSE_VIEW = "androidx.compose.ui.platform.AndroidComposeView";
-    private static final String STUB_PACKAGE = "com.google.wear.";
+    private static final String STUB_CLASS = "com.google.wear.input.WearHapticFeedbackConstants";
 
     @Override
     public ClassVisitor createClassVisitor(ClassContext classContext, ClassVisitor next) {
@@ -53,7 +53,7 @@ public abstract class CnWearOverlayClassVisitorFactory
         if (name.startsWith("cc.star0.wear.lib.cnwearoverlay.runtime.")) {
             return false;
         }
-        if (name.startsWith(STUB_PACKAGE)) {
+        if (STUB_CLASS.equals(name)) {
             return false;
         }
         CnWearInstrumentationParams p = getParameters().getOrNull();
