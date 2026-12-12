@@ -18,6 +18,7 @@ import org.objectweb.asm.ClassVisitor;
  *   - patchHapticsKt 开启时命中 rotary 包（含触觉调用点）和 Compose 的通用输入入口；
  *   - remapXiaomiConstants 开启时接受全部其余类（业务代码的 CLOCK_TICK 调用点可能在任何类里）。
  *   - patchDynamicColor 开启时接受全部其余类（不依赖 Compose 类名，支持被内联的设置读取）。
+ *   - patchAmbientMode 独立命中 LocalAmbientModeManagerKt。
  */
 public abstract class CnWearOverlayClassVisitorFactory
         implements AsmClassVisitorFactory<CnWearInstrumentationParams> {
@@ -25,6 +26,7 @@ public abstract class CnWearOverlayClassVisitorFactory
     private static final String ROTARY_PACKAGE = "androidx.wear.compose.foundation.rotary.";
     private static final String COMPOSE_VIEW = "androidx.compose.ui.platform.AndroidComposeView";
     private static final String STUB_CLASS = "com.google.wear.input.WearHapticFeedbackConstants";
+    private static final String AMBIENT_KT = "androidx.wear.compose.foundation.LocalAmbientModeManagerKt";
 
     @Override
     public ClassVisitor createClassVisitor(ClassContext classContext, ClassVisitor next) {
@@ -35,7 +37,8 @@ public abstract class CnWearOverlayClassVisitorFactory
         boolean patchDynamicColor = flag(p, CnWearInstrumentationParams::getPatchDynamicColor);
         // 缓存仅属于本次 visitor，避免跨 worker / variant 共享类路径信息。
         Map<String, Boolean> viewSubclasses = new HashMap<>();
-        return new CnWearOverlayClassVisitor(next, patchHaptics, patchHasWearSdk, remap, patchDynamicColor,
+        ClassVisitor visitor = new CnWearOverlayClassVisitor(
+                next, patchHaptics, patchHasWearSdk, remap, patchDynamicColor,
                 owner -> viewSubclasses.computeIfAbsent(owner, name -> {
                     // ASM 使用内部名；AGP 使用全限定名，superClasses 包含全部祖先。
                     String className = name.replace('/', '.');
@@ -44,6 +47,8 @@ public abstract class CnWearOverlayClassVisitorFactory
                             ? current : classContext.loadClassData(className);
                     return data != null && data.getSuperClasses().contains("android.view.View");
                 }));
+        return flag(p, CnWearInstrumentationParams::getPatchAmbientMode)
+                ? new AmbientModeClassVisitor(visitor) : visitor;
     }
 
     @Override
@@ -62,6 +67,9 @@ public abstract class CnWearOverlayClassVisitorFactory
         }
         if (Boolean.TRUE.equals(p.getPatchHapticsKt().getOrNull())
                 && (name.startsWith(ROTARY_PACKAGE) || COMPOSE_VIEW.equals(name))) {
+            return true;
+        }
+        if (Boolean.TRUE.equals(p.getPatchAmbientMode().getOrNull()) && AMBIENT_KT.equals(name)) {
             return true;
         }
         return Boolean.TRUE.equals(p.getRemapXiaomiConstants().getOrNull())

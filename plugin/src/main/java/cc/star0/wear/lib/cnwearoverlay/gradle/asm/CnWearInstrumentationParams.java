@@ -26,4 +26,7 @@ public interface CnWearInstrumentationParams extends InstrumentationParameters {
 
     @Input
     Property<Boolean> getPatchDynamicColor();
+
+    @Input
+    Property<Boolean> getPatchAmbientMode();
 }
