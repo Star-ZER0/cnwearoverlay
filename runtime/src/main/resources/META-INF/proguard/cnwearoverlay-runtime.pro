@@ -15,3 +15,18 @@
 -keep,allowoptimization class androidx.wear.compose.foundation.rotary.HapticConstants$Wear4RotaryHapticConstants {
     <init>();
 }
+
+# 环境模式代理以方法名分发，以状态基类名定位 Interactive 单例。
+-keep,allowoptimization interface androidx.wear.compose.foundation.AmbientModeManager {
+    public androidx.wear.compose.foundation.AmbientMode getCurrentAmbientMode();
+    public java.lang.Object withAmbientTick(kotlin.jvm.functions.Function0, kotlin.coroutines.Continuation);
+}
+-keep,allowoptimization class androidx.wear.compose.foundation.AmbientMode {}
+-keep,allowoptimization class androidx.wear.compose.foundation.AmbientMode$Interactive {
+    public static ** INSTANCE;
+}
+# awaitCancellation 必须使用应用自身的 Continuation / Job，保留取消语义。
+-keep,allowoptimization interface kotlin.coroutines.Continuation {}
+-keep,allowoptimization class kotlinx.coroutines.DelayKt {
+    public static java.lang.Object awaitCancellation(kotlin.coroutines.Continuation);
+}

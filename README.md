@@ -9,6 +9,7 @@
 
 - 为小米 / OPPO / 华为手表补充 Wear Compose 表冠触觉震动
 - 修复小米 / OPPO / 华为手表因缺少 `com.google.wear.input.WearHapticFeedbackConstants` 导致的 `ClassNotFoundException` 闪退崩溃
+- 修复小米 / OPPO / 华为手表因缺少 `com.google.wear.services.ambient.AmbientComponentState` 导致的 `NoClassDefFoundError` 闪退崩溃
 - 仅在小米 OS3 修复触觉反馈常量 `CLOCK_TICK` / `SEGMENT_FREQUENT_TICK` 魔改导致的震感异常；OS4 已由系统修复，原样透传
 - 缓解读取 `dynamic_color_theme_enabled` 被系统拒绝时的 `SecurityException` 闪退，回退到应用默认配色
 
@@ -91,6 +92,7 @@ cnWearOverlay {
     remapXiaomiConstants.set(true)
     generateStub.set(true)
     patchDynamicColor.set(true)
+    patchAmbientMode.set(true)
 }
 ```
 
@@ -101,6 +103,7 @@ cnWearOverlay {
 | `remapXiaomiConstants` | 将应用及依赖的 `View.performHapticFeedback` 调用接入运行时代理，仅在小米 OS3 重映射 `4/27 → 26`，并支持旧版 OPPO 的 `12` → `302` 与华为的 `19/18/20` → `VibratorEx` 路径；小米 OS4 原样透传 |
 | `generateStub` | 注入缺失的 `com.google.wear.input.WearHapticFeedbackConstants` 桩类；与 `patchHapticsKt` 同时开启时才包装 `hasWearSDK` |
 | `patchDynamicColor` | 独立控制动态配色读取兼容，处理边界见 [动态配色兼容](docs/compatibility.md#动态配色读取异常回退) |
+| `patchAmbientMode` | 缺少 Google 环境模式 SDK 时让 Wear Compose 保持交互状态，避免创建依赖缺失类的管理器；独立于表冠适配和 `generateStub` |
 
 插件应用于 `com.android.application` 模块；应用于 Android library 模块时仅提示，不执行修改。运行时 JAR 和所需 R8 规则会自动注入，无需手动复制。
 
@@ -115,14 +118,14 @@ cnWearOverlay {
 | 文档 | 内容 |
 | --- | --- |
 | [项目架构](docs/architecture.md) | 仓库结构、Gradle 插桩、runtime、Xposed Hook 与 DEX bridge |
-| [平台兼容](docs/compatibility.md) | 系统类探测、平台常量、输入转换、动态配色读取回退和兼容边界 |
+| [平台兼容](docs/compatibility.md) | 系统类探测、平台常量、输入转换、动态配色与环境模式回退和兼容边界 |
 
 ## 目录内容
 
 | 目录 | 内容 |
 | --- | --- |
 | `plugin/` | Gradle 插件、ASM 字节码改写与运行时打包 |
-| `runtime/` | 设备识别、触觉常量、动态配色设置回退、Google Wear 桩类和 consumer R8 规则 |
+| `runtime/` | 设备识别、触觉常量、动态配色与环境模式回退、Google Wear 桩类和 consumer R8 规则 |
 | `xposed/` | 独立的 libxposed 模块工程 |
 | `docs/` | 按主题整理的平台兼容与实现说明 |
 

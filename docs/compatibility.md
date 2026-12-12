@@ -2,13 +2,13 @@
 
 [返回项目文档](../README.md#项目文档)
 
-本文汇总表冠适配与动态配色读取的兼容范围。表冠适配通过系统类识别平台，动态配色读取回退独立生效。
+本文汇总表冠适配、动态配色读取和环境模式的兼容范围。表冠适配通过系统类识别平台，动态配色与环境模式回退独立生效。
 
 ## 探测原则
 
 只通过 root/boot classloader 调用 `Class.forName(name, false, boot)`，不依赖品牌字符串，不命中应用内置桩类或第三方 SDK，也不提前触发类初始化。
 
-boot classpath 存在 `com.google.wear.input.WearHapticFeedbackConstants` 时优先认定为原生 Wear OS，停止触觉和输入适配；动态配色读取回退独立生效。平台识别在 runtime 的 `CnWearOverlay` / `BaseOverlay` 子类与 Xposed 的 `Platform` / `Hooks` 中分别实现，修改时必须同步两端。
+boot classpath 存在 `com.google.wear.input.WearHapticFeedbackConstants` 时优先认定为原生 Wear OS，停止触觉和输入适配；动态配色与环境模式回退独立生效。平台识别在 runtime 的 `CnWearOverlay` / `BaseOverlay` 子类与 Xposed 的 `Platform` / `Hooks` 中分别实现，修改时必须同步两端。
 
 ## 平台适配矩阵
 
@@ -105,6 +105,20 @@ Hook 在平台探测之前独立安装于所选应用进程，不依赖 `Haptics
 修改兼容范围或回退值时，核对 Gradle 与 Xposed 两端，并同步本页。检查正常值、缺失键默认值、目标键被拒绝、其他键同一异常对象传递、其他异常传递、独立开关，以及原生 Wear OS / 未知平台的 Xposed 安装路径。
 
 日志沿用 `CnWearOverlay` 的动态 DEBUG 开关。在 targetSdk > 34 的受限设备上冷启动实测，确认应用能采用自身默认主题。
+
+## 环境模式缺库回退
+
+Wear Compose **1.7.2** 的 `rememberAmbientModeManager()` 会创建 `AmbientModeManagerImpl`，构造时直接调用 `com.google.wear.services.ambient.AmbientComponentState.makeActivityStateRegistry()`。部分非 Wear OS 设备缺少该类，会抛出 `NoClassDefFoundError`。Android 系统版本较高或存在触觉常量桩，都不能证明环境模式 SDK 可用。
+
+Gradle 插件与 Xposed 共用 [AmbientModeCompat.java](../runtime/src/main/java/cc/star0/wear/lib/cnwearoverlay/runtime/AmbientModeCompat.java)，只通过 boot classloader、禁止初始化地探测 `com.google.wear.Sdk` 和所需环境模式类。完整时保留原厂管理器；缺失时在创建它之前返回 `AmbientModeManager` 的交互态代理，不执行 `AmbientModeManagerImpl` 的构造和监听注册。
+
+缺库时 `currentAmbientMode` 始终为 `AmbientMode.Interactive`，不提供系统环境模式切换或 tick。`withAmbientTick` 使用应用自身的 `kotlinx.coroutines.awaitCancellation` 挂起直到取消，不执行 tick 回调、不创建忙循环，取消和其他异常继续传递。这项处理只降级 Compose 环境模式能力，不提供系统 AOD 功能。
+
+Gradle 的 `patchAmbientMode` 默认开启，独立于 `patchHapticsKt`、`generateStub` 和 `patchDynamicColor`；总开关 `enabled=false` 时同样关闭。补丁只匹配 `LocalAmbientModeManagerKt.rememberAmbientModeManager(Composer, int): AmbientModeManager`，原方法保留为 `rememberAmbientModeManager$cnwear$orig`。consumer R8 规则保护代理分发的方法名、`AmbientMode.Interactive` 单例及应用的协程反射入口。
+
+Xposed 在平台探测前独立安装 [AmbientModeHook.java](../xposed/app/src/main/java/cc/star0/wear/xposed/cnwearoverlay/AmbientModeHook.java)，SDK 完整时跳过；检测到 Gradle 包装也跳过，避免重复处理。目标被混淆、提前内联或未使用上述工厂时，Hook 不保证生效；直接构造 `AmbientModeManagerImpl` 或直接调用 Google SDK 不属于当前补丁范围。
+
+使用方 Release R8 构建核查真实 Wear Compose **1.7.2** 和 Compose Runtime **1.10.0** AAR 的工厂插桩及反射规则。这个环境模式入口尚未核查其他 Wear Compose 版本；小米、OPPO、华为与原生 Wear OS 的冷启动、重组、退出页面和息屏行为仍需真机验证。
 
 ## 版本与覆盖边界
 
