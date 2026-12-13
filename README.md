@@ -14,7 +14,7 @@
 - 缓解读取 `dynamic_color_theme_enabled` 被系统拒绝时的 `SecurityException` 闪退，回退到应用默认配色
 
 > [!NOTE]
-> 本项目仍处于较早期阶段，暂时仅支持 Xiaomi Watch 5 系列、OPPO Watch 全智能系列及部分基于安卓的 HUAWEI WATCH 设备（ WATCH 3 / WATCH 4 系列）。其他设备尚待适配，兼容性未经验证。
+> 本项目仍处于较早期阶段，暂时仅支持小米 Watch 5 / Watch 6 系列、OPPO Watch 全智能系列及部分基于安卓的 HUAWEI WATCH 设备（ WATCH 3 / WATCH 4 系列）。其他设备尚待适配，兼容性未经验证。
 
 ## Todo List
 
