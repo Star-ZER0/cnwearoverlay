@@ -1,0 +1,45 @@
+name: Retry failed jobs
+
+on:
+  workflow_run:
+    workflows: [Build, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const maxAttempts = 3
+            const run = context.payload.workflow_run
+            const params = { ...context.repo, run_id: run.id }
+            const actions = github.rest.actions
+            const { data: current } = await actions.getWorkflowRun(params)
+            if (current.run_attempt !== run.run_attempt || current.conclusion !== 'failure') return
+
+            // 发布任务可能在构建重试后才首次运行，跳过和成功的记录不占失败次数。
+            const jobs = await github.paginate(actions.listJobsForWorkflowRun, {
+              ...params, filter: 'all', per_page: 100
+            })
+            const failures = jobs.filter(job => ['failure', 'timed_out'].includes(job.conclusion))
+            const failed = failures.filter(job => job.run_attempt === run.run_attempt)
+            const retryable = failed.filter(job => {
+              const attempts = failures.filter(other => other.name === job.name).length
+              core.info(`${job.name} failed ${attempts}/${maxAttempts} times`)
+              return attempts < maxAttempts
+            })
+            if (!retryable.length) return
+
+            if (retryable.length === failed.length) {
+              await actions.reRunWorkflowFailedJobs(params)
+            } else {
+              // 两个并行发布任务中只有一个还有重试机会。
+              await actions.reRunJobForWorkflowRun({ ...context.repo, job_id: retryable[0].id })
+            }
