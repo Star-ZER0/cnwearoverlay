@@ -11,7 +11,7 @@
 - 修复小米 / OPPO / 华为手表因缺少 `com.google.wear.input.WearHapticFeedbackConstants` 导致的 `ClassNotFoundException` 闪退崩溃
 - 修复小米 / OPPO / 华为手表因缺少 `com.google.wear.services.ambient.AmbientComponentState` 导致的 `NoClassDefFoundError` 闪退崩溃
 - 仅在小米 OS3 修复触觉反馈常量 `CLOCK_TICK` / `SEGMENT_FREQUENT_TICK` 魔改导致的震感异常；OS4 已由系统修复，原样透传
-- 缓解读取 `dynamic_color_theme_enabled` 被系统拒绝时的 `SecurityException` 闪退，回退到应用默认配色
+- 缓解小米 OS4 在读取 `dynamic_color_theme_enabled` 被系统拒绝时的 `SecurityException` 闪退，回退到应用默认配色
 
 > [!NOTE]
 > 本项目仍处于较早期阶段，暂时仅支持小米 Watch 5 / Watch 6 系列、OPPO Watch 全智能系列及部分基于安卓的 HUAWEI WATCH 设备（ WATCH 3 / WATCH 4 系列）。其他设备尚待适配，兼容性未经验证。
