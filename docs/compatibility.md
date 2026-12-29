@@ -125,7 +125,7 @@ Xposed 在平台探测前独立安装 [AmbientModeHook.java](../xposed/app/src/m
 - Gradle 插件编译依赖 AGP API **9.4.1**；使用方的 AGP 兼容性需随项目验证。
 - 当前稳定适配基线为 Wear Compose **1.7.2**，另已核对 **1.8.0-alpha05**；Compose UI 核查范围及具体契约见 [Compose 适配基线](architecture.md#compose-适配基线)。
 - 已核查的 Wear Compose 在 Android API 35 及以下使用自定义表冠触觉路径；API 36 起使用系统 `ScrollFeedbackProvider`，不经过 `getCustomRotaryConstants`。当前补丁不强制切换这条路径，API 36 及以上厂商设备的触觉适配仍需真机验证。
-- Xposed 声明 `minSdk 26`，bridge DEX 使用 D8 `--min-api 29`；低版本系统的完整功能兼容性尚需验证。
+- Xposed APK 的 `minSdk` 和 bridge DEX 的 D8 `--min-api` 均为 28（Android 9.0）。该版本上的 Hook 与 bridge 注入仍需真机验证。
 - Xposed 按名称查找 Compose 类；名称被混淆后 Hook 可能跳过。View Hook 与 SDK bridge 分别尝试安装，效果取决于应用和设备。
 - 模块只处理目标应用进程；LSPosed、LSPatch 等框架需支持对应现代 libxposed API。嵌入框架的实际兼容性需在设备上验证。
 - 编译、静态检查或类探测成功均不代表真机马达执行与震感正确。

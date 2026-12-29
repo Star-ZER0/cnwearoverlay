@@ -102,7 +102,7 @@ UI 的 `1.10.0` / `1.11.0` 分别覆盖上述 Wear Compose 发布元数据中的
 
 `CrownMouseHook` 使用 `ExceptionMode.PASSTHROUGH` 保留原始异常；安装前探测 `dispatchGenericMotionEvent$cnwear$orig`。应用已被 Gradle 插件包装时跳过输入 Hook，避免双重转换。
 
-bridge 由 `compileWearSdkBridge` → `wearSdkBridgeJar` → `dexWearSdkBridge` 生成，使用 Android boot classpath 和 D8 `--min-api 29`，不经过主 APK 的 R8。完整 runtime 与 Google 常量桩打入 `assets/cnwearoverlay/classes.dex`。模块主 DEX 的辅助类来自同次编译的 `moduleRuntimeJar`，不包含 Google 桩。
+bridge 由 `compileWearSdkBridge` → `wearSdkBridgeJar` → `dexWearSdkBridge` 生成，使用 Android boot classpath，D8 的 `--min-api` 与 APK 的 `minSdk` 共用 `minimumSdk`。bridge 不经过主 APK 的 R8。完整 runtime 与 Google 常量桩打入 `assets/cnwearoverlay/classes.dex`。模块主 DEX 的辅助类来自同次编译的 `moduleRuntimeJar`，不包含 Google 桩。
 
 `WearSdkBridge` 仅在目标 `BaseDexClassLoader` 缺少 Google 常量类时，将兼容 DEX 追加至 `pathList.dexElements` 末尾，保留应用或系统已有类优先；校验失败必须原子回滚。
 

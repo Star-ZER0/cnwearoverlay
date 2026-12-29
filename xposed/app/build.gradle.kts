@@ -8,6 +8,7 @@ val releaseProperties = Properties().apply {
     rootProject.file("../version.properties").inputStream().use { load(it) }
 }
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+val minimumSdk = 28
 
 android {
     namespace = "cc.star0.wear.xposed.cnwearoverlay"
@@ -16,7 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "cc.star0.wear.xposed.cnwearoverlay"
-        minSdk = 26
+        minSdk = minimumSdk
         targetSdk = 37
         versionCode = releaseProperties.getProperty("versionCode").toInt()
         versionName = releaseProperties.getProperty("version")
@@ -95,13 +96,14 @@ val dexWearSdkBridge = tasks.register<JavaExec>("dexWearSdkBridge") {
     dependsOn(wearSdkBridgeJar)
     classpath = files(d8Jar)
     mainClass.set("com.android.tools.r8.D8")
+    inputs.property("minApi", minimumSdk)
     inputs.file(wearSdkBridgeJar.flatMap { it.archiveFile })
     inputs.files(bootClasspathFiles)
     outputs.dir(bridgeAssets)
     doFirst {
         val out = bridgeAssets.get().dir("cnwearoverlay").asFile
         out.mkdirs()
-        args("--min-api", "29", "--lib", bootClasspathFiles.get().first().absolutePath,
+        args("--min-api", minimumSdk.toString(), "--lib", bootClasspathFiles.get().first().absolutePath,
             "--output", out.absolutePath, wearSdkBridgeJar.get().archiveFile.get().asFile.absolutePath)
     }
 }
